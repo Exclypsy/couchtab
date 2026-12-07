@@ -1,0 +1,5 @@
+<!-- Inside <application> in AndroidManifest.xml -->
+<application
+    android:icon="@mipmap/ic_launcher"
+    android:banner="@mipmap/ic_banner"
+    ... >

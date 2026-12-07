@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background">
+
+    <org.mozilla.geckoview.GeckoView
+        android:id="@+id/gecko"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="true"
+        android:focusableInTouchMode="true" />
+
+    <org.couchtab.StartPageView
+        android:id="@+id/start_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/background"
+        android:visibility="gone" />
+
+    <!-- Toolbar popup of an extension (e.g. the AdNauseam menu). -->
+    <FrameLayout
+        android:id="@+id/popup_panel"
+        android:layout_width="@dimen/popup_width"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:layout_marginTop="24dp"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="24dp"
+        android:background="@drawable/bg_popup"
+        android:elevation="12dp"
+        android:padding="3dp"
+        android:visibility="gone">
+
+        <org.mozilla.geckoview.GeckoView
+            android:id="@+id/popup_gecko"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:background="@color/toolbar"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/btn_back"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_arrow_back" />
+
+        <ImageButton
+            android:id="@+id/btn_forward"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/forward"
+            android:src="@drawable/ic_arrow_forward" />
+
+        <ImageButton
+            android:id="@+id/btn_reload"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/reload"
+            android:src="@drawable/ic_refresh" />
+
+        <ImageButton
+            android:id="@+id/btn_home"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/home"
+            android:src="@drawable/ic_home" />
+
+        <TextView
+            android:id="@+id/url"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_url"
+            android:clickable="true"
+            android:drawableStart="@drawable/ic_search_small"
+            android:drawablePadding="10dp"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp" />
+
+        <ImageButton
+            android:id="@+id/btn_bookmark"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/bookmark"
+            android:src="@drawable/ic_star_border" />
+
+        <LinearLayout
+            android:id="@+id/extension_actions"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+
+        <TextView
+            android:id="@+id/btn_tabs"
+            style="@style/Couchtab.ToolbarButton"
+            android:background="@drawable/bg_tabs_button"
+            android:clickable="true"
+            android:contentDescription="@string/tabs_title"
+            android:gravity="center"
+            android:text="1"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btn_extensions"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/extensions"
+            android:src="@drawable/ic_extension" />
+
+        <ImageButton
+            android:id="@+id/btn_mode"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/mode_toggle"
+            android:src="@drawable/ic_mouse" />
+
+        <ImageButton
+            android:id="@+id/btn_settings"
+            style="@style/Couchtab.ToolbarButton"
+            android:contentDescription="@string/settings"
+            android:src="@drawable/ic_settings" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/progress"
+        style="@android:style/Widget.Material.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_gravity="top"
+        android:elevation="9dp"
+        android:indeterminate="false"
+        android:max="100"
+        android:progressBackgroundTint="@android:color/transparent"
+        android:progressTint="@color/accent"
+        android:visibility="gone" />
+
+    <org.couchtab.CursorView
+        android:id="@+id/cursor"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:elevation="20dp" />
+</FrameLayout>

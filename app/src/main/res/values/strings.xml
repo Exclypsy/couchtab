@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">couchtab</string>
+
+    <!-- Toolbar -->
+    <string name="back">Back</string>
+    <string name="forward">Forward</string>
+    <string name="reload">Reload</string>
+    <string name="home">Home</string>
+    <string name="bookmark">Bookmark this page</string>
+    <string name="extensions">Extensions</string>
+    <string name="mode_toggle">Switch between pointer and D-pad mode</string>
+    <string name="settings">Settings</string>
+    <string name="address_title">Address</string>
+    <string name="address_hint">Search or type a web address</string>
+    <string name="mode_cursor">Pointer mode: arrows move the pointer</string>
+    <string name="mode_dpad">D-pad mode: arrows go to the page (hold BACK for the menu)</string>
+    <string name="press_back_to_exit">Press BACK again to exit</string>
+
+    <!-- Start page and bookmarks -->
+    <string name="start_page">Start page</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="bookmarks_hint">Hold OK on a bookmark to edit, move or delete it</string>
+    <string name="add_bookmark">Add bookmark</string>
+    <string name="edit_bookmark">Edit bookmark</string>
+    <string name="bookmark_name">Name</string>
+    <string name="bookmark_address">Address (URL)</string>
+    <string name="bookmark_added">Bookmark saved</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="bookmark_link">Bookmark link</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="move_left">Move left</string>
+    <string name="move_right">Move right</string>
+
+    <!-- Tabs -->
+    <string name="tabs_title">Tabs (hold OK to close one)</string>
+    <string name="new_tab">New tab</string>
+    <string name="close_tab">Close current</string>
+    <string name="open_in_new_tab">Open in new tab</string>
+    <string name="open_media">Open image / media in new tab</string>
+    <string name="downloads_unsupported">Downloads are not supported yet</string>
+    <string name="no_app_for_link">No app can open this link</string>
+
+    <!-- Page dialogs -->
+    <string name="username">Username</string>
+    <string name="password">Password</string>
+    <string name="sign_in">Sign in</string>
+    <string name="leave_page_title">Leave this page?</string>
+    <string name="leave_page_message">Changes you made may not be saved.</string>
+    <string name="leave">Leave</string>
+    <string name="stay">Stay</string>
+    <string name="repost_message">This page needs to send the form data again.</string>
+    <string name="resend">Resend</string>
+
+    <!-- Extensions -->
+    <string name="install">Install</string>
+    <string name="allow">Allow</string>
+    <string name="deny">Deny</string>
+    <string name="close">Close</string>
+    <string name="ext_install_title">Install %1$s?</string>
+    <string name="ext_permissions_title">%1$s requests permissions</string>
+    <string name="ext_permissions_intro">This extension will be able to:</string>
+    <string name="ext_site_access">read and change data on %1$s</string>
+    <string name="ext_all_sites">all websites</string>
+    <string name="ext_none_installed">No extensions installed yet.</string>
+    <string name="ext_disabled">disabled</string>
+    <string name="ext_open">Open</string>
+    <string name="ext_settings">Settings</string>
+    <string name="ext_enable">Enable</string>
+    <string name="ext_disable">Disable</string>
+    <string name="ext_update">Update</string>
+    <string name="ext_remove">Remove</string>
+    <string name="ext_remove_confirm">Remove %1$s?</string>
+    <string name="ext_recommended">RECOMMENDED</string>
+    <string name="ext_more">MORE EXTENSIONS</string>
+    <string name="ext_install_url">Install from URL…</string>
+    <string name="ext_install_url_hint">.xpi link, addons.mozilla.org page or add-on name</string>
+    <string name="ext_browse_amo">Browse addons.mozilla.org</string>
+    <string name="ext_no_settings">This extension has no settings page</string>
+    <string name="ext_downloading">Downloading extension…</string>
+    <string name="ext_installed">%1$s installed</string>
+    <string name="ext_failed">Failed: %1$s</string>
+    <string name="ext_up_to_date">Already up to date</string>
+    <string name="ext_updated">Updated to %1$s</string>
+    <string name="ext_install_failed">Install failed: %1$s</string>
+    <string name="ext_err_network">network error</string>
+    <string name="ext_err_unsigned">the extension is not signed by Mozilla</string>
+    <string name="ext_err_corrupt">the file is corrupt</string>
+    <string name="ext_err_incompatible">not compatible with this engine version</string>
+    <string name="ext_err_blocked">blocked by Mozilla</string>
+    <string name="ext_err_cancelled">cancelled</string>
+
+    <!-- Settings -->
+    <string name="on">on</string>
+    <string name="off">off</string>
+    <string name="setting_desktop">Desktop sites: %1$s</string>
+    <string name="setting_search">Search engine: %1$s</string>
+    <string name="setting_home">Home page: %1$s</string>
+    <string name="setting_cursor_speed">Pointer speed: %1$s</string>
+    <string name="setting_clear_data">Clear cookies and site data</string>
+    <string name="setting_about_config">Advanced (about:config)</string>
+    <string name="setting_about">About</string>
+    <string name="search_engine">Search engine</string>
+    <string name="home_page">Home page</string>
+    <string name="home_use_current">Use the current page</string>
+    <string name="home_custom">Custom address…</string>
+    <string name="cursor_speed">Pointer speed</string>
+    <string name="speed_slow">slow</string>
+    <string name="speed_normal">normal</string>
+    <string name="speed_fast">fast</string>
+    <string name="clear_data_confirm">Delete cookies, cache and site data of all websites? You will be signed out everywhere.</string>
+    <string name="clear">Delete</string>
+    <string name="clear_data_done">Site data deleted</string>
+    <string name="about_text">Version %1$s\nEngine: GeckoView %2$s (Mozilla)\n\nOpen-source browser for Android TV with Firefox extension support.\n\nRemote control:\n• Arrows move the pointer, OK clicks, hold OK to long-press or drag\n• Push the pointer against an edge to scroll\n• BACK goes back; hold BACK (or MENU) for the toolbar\n• UP at the top of a page opens the toolbar</string>
+</resources>

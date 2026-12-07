@@ -1,0 +1,14 @@
+[versions]
+agp = "9.5.3"
+# GeckoView is built with Kotlin 2.4, so the Kotlin compiler must be at least that new.
+kotlin = "2.4.21"
+# Release channel of GeckoView. Bump together with Firefox releases:
+# https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/
+geckoview = "161.0.20261130185826"
+
+[libraries]
+geckoview = { group = "org.mozilla.geckoview", name = "geckoview", version.ref = "geckoview" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
