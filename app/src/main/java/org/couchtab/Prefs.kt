@@ -38,6 +38,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_FAST_BLOCKING, true)
         set(value) = sp.edit().putBoolean(KEY_FAST_BLOCKING, value).apply()
 
+    /** Sites (registrable domains such as "example.com") where [fastBlocking] is switched off. */
+    var blockingExceptions: Set<String>
+        get() = sp.getStringSet(KEY_BLOCKING_EXCEPTIONS, null)?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet(KEY_BLOCKING_EXCEPTIONS, value.toSet()).apply()
+
     /** Block windows that pages open to other sites (almost always ads on a TV). */
     var blockPopups: Boolean
         get() = sp.getBoolean(KEY_BLOCK_POPUPS, true)
@@ -125,6 +130,7 @@ class Prefs(context: Context) {
         private const val KEY_CURSOR_SPEED = "cursor_speed"
         private const val KEY_BLOCK_POPUPS = "block_popups"
         private const val KEY_FAST_BLOCKING = "fast_blocking"
+        private const val KEY_BLOCKING_EXCEPTIONS = "blocking_exceptions"
         private const val KEY_TABS = "tabs"
         private const val KEY_TAB_INDEX = "tab_index"
         private const val KEY_BOOKMARKS = "bookmarks"

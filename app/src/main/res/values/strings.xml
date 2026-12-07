@@ -115,6 +115,9 @@
     <string name="setting_desktop">Desktop sites: %1$s</string>
     <string name="setting_search">Search engine: %1$s</string>
     <string name="setting_fast_blocking">Fast ad &amp; tracker blocking: %1$s</string>
+    <string name="setting_site_blocking">Blocking on %1$s: %2$s</string>
+    <string name="site_blocking_off">Ad &amp; tracker blocking is off on %1$s. AdNauseam can be paused for the site in its own menu.</string>
+    <string name="site_blocking_on">Ad &amp; tracker blocking is on again on %1$s.</string>
     <string name="setting_home">Home page: %1$s</string>
     <string name="setting_cursor_speed">Pointer speed: %1$s</string>
     <string name="setting_clear_data">Clear cookies and site data</string>

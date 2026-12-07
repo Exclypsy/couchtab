@@ -975,43 +975,44 @@ class MainActivity : Activity(),
                 else -> R.string.speed_normal
             },
         )
-        val items = arrayOf(
-            getString(R.string.setting_desktop, if (prefs.desktopMode) on else off),
-            getString(R.string.setting_search, prefs.searchEngine.name),
-            getString(R.string.setting_block_popups, if (prefs.blockPopups) on else off),
-            getString(R.string.setting_fast_blocking, if (prefs.fastBlocking) on else off),
-            getString(R.string.setting_home, home),
-            getString(R.string.setting_cursor_speed, speed),
-            getString(R.string.setting_clear_data),
-            getString(R.string.setting_about_config),
-            getString(R.string.setting_about),
-        )
+        // Label and action of each row; the per-site switch only shows on a web page.
+        val rows = mutableListOf<Pair<String, () -> Unit>>()
+        val pageUrl = tabs.current?.url.orEmpty()
+        val site = tabs.blockingSiteOf(pageUrl)
+        if (prefs.fastBlocking && site != null) {
+            val siteOn = tabs.isBlockingOn(pageUrl)
+            rows += getString(R.string.setting_site_blocking, site, if (siteOn) on else off) to {
+                tabs.setSiteBlocking(site, !siteOn)
+                Toast.makeText(
+                    this,
+                    getString(if (siteOn) R.string.site_blocking_off else R.string.site_blocking_on, site),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+        rows += getString(R.string.setting_desktop, if (prefs.desktopMode) on else off) to {
+            prefs.desktopMode = !prefs.desktopMode
+            tabs.applyDesktopMode()
+            showSettingsDialog()
+        }
+        rows += getString(R.string.setting_search, prefs.searchEngine.name) to { chooseSearchEngine() }
+        rows += getString(R.string.setting_block_popups, if (prefs.blockPopups) on else off) to {
+            prefs.blockPopups = !prefs.blockPopups
+            showSettingsDialog()
+        }
+        rows += getString(R.string.setting_fast_blocking, if (prefs.fastBlocking) on else off) to {
+            prefs.fastBlocking = !prefs.fastBlocking
+            tabs.applyFastBlocking()
+            showSettingsDialog()
+        }
+        rows += getString(R.string.setting_home, home) to { chooseHomePage() }
+        rows += getString(R.string.setting_cursor_speed, speed) to { chooseCursorSpeed() }
+        rows += getString(R.string.setting_clear_data) to { confirmClearData() }
+        rows += getString(R.string.setting_about_config) to { tabs.newTab("about:config") }
+        rows += getString(R.string.setting_about) to { showAbout() }
         Ui.dialog(this)
             .setTitle(R.string.settings)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> {
-                        prefs.desktopMode = !prefs.desktopMode
-                        tabs.applyDesktopMode()
-                        showSettingsDialog()
-                    }
-                    1 -> chooseSearchEngine()
-                    2 -> {
-                        prefs.blockPopups = !prefs.blockPopups
-                        showSettingsDialog()
-                    }
-                    3 -> {
-                        prefs.fastBlocking = !prefs.fastBlocking
-                        tabs.applyFastBlocking()
-                        showSettingsDialog()
-                    }
-                    4 -> chooseHomePage()
-                    5 -> chooseCursorSpeed()
-                    6 -> confirmClearData()
-                    7 -> tabs.newTab("about:config")
-                    8 -> showAbout()
-                }
-            }
+            .setItems(rows.map { it.first }.toTypedArray()) { _, which -> rows[which].second() }
             .setNegativeButton(R.string.close, null)
             .showFocused()
     }

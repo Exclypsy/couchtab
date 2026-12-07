@@ -105,6 +105,9 @@
     <string name="setting_desktop">Desktopové stránky: %1$s</string>
     <string name="setting_search">Vyhľadávač: %1$s</string>
     <string name="setting_fast_blocking">Rýchle blokovanie reklám a sledovačov: %1$s</string>
+    <string name="setting_site_blocking">Blokovanie na %1$s: %2$s</string>
+    <string name="site_blocking_off">Blokovanie reklám a sledovačov je na %1$s vypnuté. AdNauseam sa dá pre stránku pozastaviť v jeho vlastnom menu.</string>
+    <string name="site_blocking_on">Blokovanie reklám a sledovačov je na %1$s znovu zapnuté.</string>
     <string name="setting_home">Domovská stránka: %1$s</string>
     <string name="setting_cursor_speed">Rýchlosť kurzora: %1$s</string>
     <string name="setting_clear_data">Vymazať cookies a údaje stránok</string>

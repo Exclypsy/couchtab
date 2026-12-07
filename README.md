@@ -54,7 +54,9 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
   Can be turned off in Settings.
 - **Fast on ad-heavy sites.** Known ad, tracker, cryptominer and fingerprinting domains are
   blocked inside the engine before anything is downloaded (Gecko's Enhanced Tracking
-  Protection lists, on by default, *Settings → Fast ad & tracker blocking*). On a TCL TV this
+  Protection lists, on by default, *Settings → Fast ad & tracker blocking*). Embedded players
+  and CDNs are not on the blocked lists, so videos keep working; if a site still breaks, turn
+  blocking off just for it with *Settings → Blocking on <site>*. On a TCL TV this
   made an ad-heavy news site finish loading in about 3–5 s instead of 10–19 s. Started from the
   TV home screen, couchtab shows the bookmarks within about a second and keeps the previous tabs
   in the tab switcher, instead of making you wait while the engine and the ad blocker start.

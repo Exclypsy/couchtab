@@ -126,8 +126,35 @@ class TabManager(
     }
 
     fun applyFastBlocking() {
-        tabs.forEach { it.session.settings.setUseTrackingProtection(prefs.fastBlocking) }
+        tabs.forEach { syncBlocking(it.session, it.url) }
         current?.session?.reload()
+    }
+
+    /** Whether the engine's ad/tracker blocking applies to [url] (off for excepted sites). */
+    fun isBlockingOn(url: String): Boolean {
+        if (!prefs.fastBlocking) return false
+        val site = siteOf(url) ?: return true
+        return site !in prefs.blockingExceptions
+    }
+
+    /** The site [url] belongs to, for the per-site blocking switch; null for non-web pages. */
+    fun blockingSiteOf(url: String): String? =
+        if (url.startsWith("http:") || url.startsWith("https:")) siteOf(url) else null
+
+    /** Turns the engine's blocking on or off for [site] and reloads its open pages. */
+    fun setSiteBlocking(site: String, on: Boolean) {
+        prefs.blockingExceptions = if (on) prefs.blockingExceptions - site else prefs.blockingExceptions + site
+        tabs.forEach {
+            if (siteOf(it.url) == site && syncBlocking(it.session, it.url) && it.session.isOpen) it.session.reload()
+        }
+    }
+
+    /** Applies the blocking choice for [url] to [session]; true if it changed. */
+    private fun syncBlocking(session: GeckoSession, url: String): Boolean {
+        val on = isBlockingOn(url)
+        if (session.settings.useTrackingProtection == on) return false
+        session.settings.setUseTrackingProtection(on)
+        return true
     }
 
     fun applyDesktopMode() {
@@ -352,6 +379,8 @@ class TabManager(
                 hasUserGesture: Boolean,
             ) {
                 tab.url = url.orEmpty()
+                // Covers navigations that skip onLoadRequest (history, restored tabs).
+                if (tab.url.startsWith("http")) syncBlocking(session, tab.url)
                 if (!tab.url.startsWith("data:")) tab.retryUrl = null
                 listener.onTabUpdated(tab)
             }
@@ -371,6 +400,13 @@ class TabManager(
                 request: GeckoSession.NavigationDelegate.LoadRequest,
             ): GeckoResult<AllowOrDeny>? {
                 val scheme = request.uri.substringBefore(':', "").lowercase()
+                if (scheme == "http" || scheme == "https") {
+                    // Set before the page starts loading, so its own requests follow the site's choice.
+                    if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT) {
+                        syncBlocking(session, request.uri)
+                    }
+                    return null
+                }
                 if (scheme in WEB_SCHEMES) return null // let Gecko load it
                 val replacement = listener.onExternalUri(tab, request.uri)
                 if (replacement != null) handler.post { session.loadUri(replacement) }
@@ -459,6 +495,10 @@ class TabManager(
         session.setContentBlockingDelegate(object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
                 tab.blockedCount++
+                if (BuildConfig.DEBUG && tab.blockedCount <= 60) {
+                    Log.i(TAG, "blocked at=${event.antiTrackingCategory} sb=${event.safeBrowsingCategory} " +
+                        "cookie=${event.cookieBehaviorCategory} block=${event.isBlocking} ${event.uri}")
+                }
             }
         })
 

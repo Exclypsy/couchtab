@@ -52,11 +52,14 @@ class CouchtabApp : Application() {
             // Lists for the engine's own ad/tracker blocking; sessions turn it on (Prefs.fastBlocking).
             .contentBlocking(
                 ContentBlocking.Settings.Builder()
-                    .antiTracking(ContentBlocking.AntiTracking.STRICT)
-                    .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
+                    .antiTracking(BLOCKED_CATEGORIES)
+                    // The base lists, as in Firefox's Standard mode. The strict ones also mark
+                    // video CDNs as trackers, which delays or blocks embedded players.
+                    .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.DEFAULT)
                     .build(),
             )
-            // Logging every page's JavaScript console costs CPU on busy sites.
+            // Off even in debug builds: logging every page's JavaScript console costs CPU, and some
+            // video sites read console use as "developer tools are open" and refuse to play.
             .consoleOutput(false)
             .remoteDebuggingEnabled(BuildConfig.DEBUG)
             .build()
@@ -81,6 +84,20 @@ class CouchtabApp : Application() {
     }
 
     private companion object {
+        /**
+         * Ads, analytics, cryptominers, fingerprinters and email trackers are not loaded at all;
+         * social trackers only lose their cookies. "Tracking content" (CONTENT) and social widgets
+         * are left alone: those lists hold CDNs and players (unpkg.com, video embeds), and blocking
+         * them stops videos on many sites. AdNauseam still filters those requests precisely.
+         */
+        const val BLOCKED_CATEGORIES =
+            ContentBlocking.AntiTracking.AD or
+                ContentBlocking.AntiTracking.ANALYTIC or
+                ContentBlocking.AntiTracking.CRYPTOMINING or
+                ContentBlocking.AntiTracking.FINGERPRINTING or
+                ContentBlocking.AntiTracking.STP or
+                ContentBlocking.AntiTracking.EMAIL
+
         val GECKO_PREFS = linkedMapOf(
             // Don't give each site its own process (0 = isolate nothing).
             "fission.webContentIsolationStrategy" to "0",
