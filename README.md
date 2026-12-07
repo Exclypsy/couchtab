@@ -28,25 +28,38 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
 
 ## Features
 
-- **Remote-control pointer.** The arrows move an on-screen pointer that speeds up while you
-  hold the key. OK clicks; holding OK long-presses or drags. Pushing the pointer against a
-  screen edge scrolls whatever is under it, including inner scroll areas.
+- **Remote-control pointer.** A short press of an arrow moves the pointer one small, exact
+  step; holding it glides smoothly and speeds up. This also works with infrared remotes (such
+  as TCL's) that report a held key as a stream of short presses. OK clicks; holding OK
+  long-presses (link menu) or drags, and never turns into an accidental double-tap zoom.
+  Pushing the pointer against a screen edge scrolls whatever is under it.
 - **D-pad mode.** For TV-style sites (e.g. `youtube.com/tv`) the arrows can go straight to
   the page instead (toolbar button with the D-pad icon).
 - **Extensions.** One-click install of AdNauseam or uBlock Origin, install by URL or add-on
   name, or straight from addons.mozilla.org ("Add to Firefox" works). Enable, disable,
   update, remove, open settings. An extension's toolbar button (e.g. the AdNauseam menu) opens
   its popup in a side panel.
-- **Start page with bookmarks.** Every new tab shows bookmark tiles (with page screenshots) that
-  you move between with the arrows. "+ Add bookmark" adds one by hand, the ★ button saves the
-  current page, and holding OK on a tile edits, moves or deletes it.
-- **Tabs.** Tabs are restored on the next start and load only when you open them. Links that
-  open new windows on the same site become tabs; BACK closes them again.
+- **Start page with bookmarks.** Every new tab shows bookmark tiles that you move between with
+  the arrows. Each tile gets a picture of its page the first time you visit it (also for
+  addresses typed by hand that redirect, e.g. `example.com` → `https://www.example.com/`) and is
+  refreshed every few days. "+ Add bookmark" adds one by hand, the ★ button saves the current
+  page, holding OK on a tile edits, moves or deletes it, and BACK from a page opened there
+  returns to the bookmarks.
+- **Tabs.** The tabs button opens a row of cards with a picture of each page: OK switches,
+  DOWN + OK closes a tab (the overview stays open to close more), and there are *New tab* and
+  *Close other tabs* buttons. Tabs are restored on the next start and load only when you open
+  them. Links that open new windows on the same site become tabs; BACK closes them again.
 - **Pop-up blocker.** Windows that a page opens to *another* site (almost always ads on
   streaming and download sites) are blocked; hold OK on a link to open it in a new tab anyway.
   Can be turned off in Settings.
+- **Fast on ad-heavy sites.** Known ad, tracker, cryptominer and fingerprinting domains are
+  blocked inside the engine before anything is downloaded (Gecko's Enhanced Tracking
+  Protection lists, on by default, *Settings → Fast ad & tracker blocking*). On a TCL TV this
+  made an ad-heavy news site finish loading in about 3–5 s instead of 10–19 s. Started from the
+  TV home screen, couchtab shows the bookmarks within about a second and keeps the previous tabs
+  in the tab switcher, instead of making you wait while the engine and the ad blocker start.
 - **Made for 2 GB TVs.** All sites share one content process, no spare process is kept warm,
-  caches are smaller, at most three pages stay loaded (the others reload when you open them),
+  caches and video buffers are smaller, at most two pages stay loaded (the others reload when you open them),
   background tabs are unloaded when Android runs low on memory, and a page that runs out of
   memory twice in a row shows a notice instead of reloading forever. Gecko settings live in
   [`CouchtabApp.kt`](app/src/main/java/org/couchtab/CouchtabApp.kt), with notes on what was

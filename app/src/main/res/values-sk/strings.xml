@@ -94,10 +94,17 @@
     <string name="load_error_title">Stránku sa nepodarilo načítať</string>
     <string name="load_error_text">Chyba %1$s. Skontroluj adresu alebo pripojenie k sieti.</string>
 
+    <string name="tabs_count">Karty (%1$d)</string>
+    <string name="new_tab_button">+  Nová karta</string>
+    <string name="close_other_tabs">Zavrieť ostatné</string>
+    <string name="tab_close">✕  Zavrieť</string>
+    <string name="tabs_hint">OK otvorí kartu · ▼ a OK ju zavrie · SPÄŤ sa vráti na stránku</string>
+
     <string name="on">zapnuté</string>
     <string name="off">vypnuté</string>
     <string name="setting_desktop">Desktopové stránky: %1$s</string>
     <string name="setting_search">Vyhľadávač: %1$s</string>
+    <string name="setting_fast_blocking">Rýchle blokovanie reklám a sledovačov: %1$s</string>
     <string name="setting_home">Domovská stránka: %1$s</string>
     <string name="setting_cursor_speed">Rýchlosť kurzora: %1$s</string>
     <string name="setting_clear_data">Vymazať cookies a údaje stránok</string>

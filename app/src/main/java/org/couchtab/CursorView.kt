@@ -73,22 +73,48 @@ class CursorView @JvmOverloads constructor(
         color = context.getColor(R.color.brand_green)
     }
 
-    private var dirX = 0
-    private var dirY = 0
-    private var holdStart = 0L
-    private var lastRelease = 0L
+    /**
+     * State of one arrow axis (horizontal or vertical).
+     *
+     * Remotes report a held arrow in two ways: a normal key-down with auto-repeat until key-up, or
+     * (many infrared remotes, e.g. TCL) a short key-down/key-up pair every ~110 ms. Both are
+     * turned into one smooth glide; a quick tap moves one small, precise step.
+     */
+    private class Axis {
+        var dir = 0 // -1/1 while a press is active, 0 when idle
+        var down = false // key-down seen, key-up not yet
+        var pressStart = 0L // start of the hold, drives acceleration
+        var lastDown = 0L // last key-down of this hold (an IR pulse or the first press)
+        var pulsed = false // the remote sends key-down/key-up pairs while the key is held
+        var period = DEFAULT_PULSE_MS // measured interval between IR pulses
+        var gliding = false // continuous movement has started
+
+        fun reset() {
+            dir = 0
+            down = false
+            pulsed = false
+            gliding = false
+            period = DEFAULT_PULSE_MS
+        }
+    }
+
+    private val axisX = Axis()
+    private val axisY = Axis()
     private var lastFrame = 0L
     private var running = false
 
     private val frame = object : Runnable {
         override fun run() {
-            if (dirX == 0 && dirY == 0) {
+            val now = SystemClock.uptimeMillis()
+            expire(axisX, now)
+            expire(axisY, now)
+            if (axisX.dir == 0 && axisY.dir == 0) {
                 running = false
                 scheduleFade()
                 callback?.onCursorRest(cursorX, cursorY)
                 return
             }
-            step()
+            step(now)
             postOnAnimation(this)
         }
     }
@@ -136,32 +162,52 @@ class CursorView @JvmOverloads constructor(
         reveal()
     }
 
-    /** An arrow key went down (dx/dy in -1..1). Repeated key-down events are ignored. */
-    fun press(dx: Int, dy: Int) {
+    /**
+     * An arrow key went down (dx/dy in -1..1); send every key-down, repeats included.
+     * Returns true for a new press, false for a held key (auto-repeat or IR pulse).
+     */
+    fun press(dx: Int, dy: Int): Boolean {
         val now = SystemClock.uptimeMillis()
-        val wasIdle = dirX == 0 && dirY == 0
-        if (dx != 0) dirX = dx
-        if (dy != 0) dirY = dy
-        // IR remotes sometimes send a down/up pair per repeat; treat quick re-presses as a hold.
-        if (wasIdle && now - lastRelease > 150) holdStart = now
+        val fresh = if (dx != 0) pressAxis(axisX, dx, now, horizontal = true) else pressAxis(axisY, dy, now, horizontal = false)
         reveal()
         if (!running) {
             running = true
-            lastFrame = now - 16
-            step()
+            lastFrame = now
             postOnAnimation(frame)
         }
+        return fresh
+    }
+
+    private fun pressAxis(a: Axis, dir: Int, now: Long, horizontal: Boolean): Boolean {
+        if (a.dir == dir && a.down) return false // auto-repeat of a held key
+        if (a.dir == dir && now - a.lastDown <= PULSE_MAX_INTERVAL_MS) {
+            // Next pulse of an IR remote whose key is still held.
+            val interval = (now - a.lastDown).toFloat()
+            a.period = if (a.pulsed) a.period * 0.6f + interval * 0.4f else interval
+            a.pulsed = true
+            a.gliding = true
+            a.down = true
+            a.lastDown = now
+            return false
+        }
+        a.reset()
+        a.dir = dir
+        a.down = true
+        a.pressStart = now
+        a.lastDown = now
+        tapStep(horizontal, dir)
+        return true
     }
 
     fun release(dx: Int, dy: Int) {
-        if (dx != 0 && dirX == dx) dirX = 0
-        if (dy != 0 && dirY == dy) dirY = 0
-        if (dirX == 0 && dirY == 0) lastRelease = SystemClock.uptimeMillis()
+        val a = if (dx != 0) axisX else axisY
+        val dir = if (dx != 0) dx else dy
+        if (a.dir == dir) a.down = false
     }
 
     fun stop() {
-        dirX = 0
-        dirY = 0
+        axisX.reset()
+        axisY.reset()
     }
 
     /** Make the pointer visible again (it fades out after a few idle seconds). */
@@ -177,40 +223,81 @@ class CursorView @JvmOverloads constructor(
         postDelayed(fade, FADE_DELAY_MS)
     }
 
-    private fun step() {
-        val now = SystemClock.uptimeMillis()
-        val dt = (now - lastFrame).coerceIn(1, 50) / 1000f
-        lastFrame = now
-        val held = (now - holdStart) / 1000f
+    /** A released key whose next IR pulse would have come long ago is really released. */
+    private fun expire(a: Axis, now: Long) {
+        if (a.dir == 0 || a.down) return
+        val wait = if (a.pulsed) maxOf(PULSE_MAX_INTERVAL_MS.toFloat(), a.period * 1.6f) else PULSE_MAX_INTERVAL_MS.toFloat()
+        if (now - a.lastDown > wait) a.reset()
+    }
+
+    private fun isGliding(a: Axis, now: Long): Boolean {
+        if (a.dir == 0) return false
+        if (a.down) {
+            if (!a.gliding && now - a.pressStart >= HOLD_DELAY_MS) a.gliding = true
+            return a.gliding
+        }
+        // Between IR pulses keep gliding until the next pulse is overdue, then stop and wait.
+        return a.pulsed && a.gliding && now <= a.lastDown + a.period * 1.3f
+    }
+
+    /** One small, exact move for a quick tap; at a screen edge it scrolls a little instead. */
+    private fun tapStep(horizontal: Boolean, dir: Int) {
+        val step = TAP_STEP_DP * density * speedFactor
+        if (horizontal) {
+            val nx = (cursorX + dir * step).coerceIn(0f, (areaWidth - 1).coerceAtLeast(0).toFloat())
+            if (nx == cursorX) callback?.onCursorEdge(dir * TAP_SCROLL_DP * density, 0f) else cursorX = nx
+        } else {
+            val ny = (cursorY + dir * step).coerceIn(0f, (areaHeight - 1).coerceAtLeast(0).toFloat())
+            if (ny == cursorY) callback?.onCursorEdge(0f, dir * TAP_SCROLL_DP * density) else cursorY = ny
+        }
+        updatePosition()
+        callback?.onCursorMoved(cursorX, cursorY)
+    }
+
+    private fun speedFor(a: Axis, now: Long, minDp: Float, maxDp: Float): Float {
+        val held = (now - a.pressStart) / 1000f
         // Slow at first for precise aiming, then ramps up while the key is held.
         val ramp = ((held - RAMP_DELAY_S) / RAMP_TIME_S).coerceIn(0f, 1f)
         val eased = ramp * ramp * (3 - 2 * ramp)
-        val speed = (MIN_SPEED_DP + (MAX_SPEED_DP - MIN_SPEED_DP) * eased) * speedFactor * density
-        val dist = speed * dt
-        val scrollSpeed = (MIN_SCROLL_DP + (MAX_SCROLL_DP - MIN_SCROLL_DP) * eased) * speedFactor * density
+        return (minDp + (maxDp - minDp) * eased) * speedFactor * density
+    }
+
+    private fun step(now: Long) {
+        // Late frames still move the full distance so the speed stays even on a busy TV.
+        val dt = (now - lastFrame).coerceIn(1, 100) / 1000f
+        lastFrame = now
+        val glideX = isGliding(axisX, now)
+        val glideY = isGliding(axisY, now)
+        if (!glideX && !glideY) return
 
         val maxX = (areaWidth - 1).coerceAtLeast(0).toFloat()
         val maxY = (areaHeight - 1).coerceAtLeast(0).toFloat()
-        var nx = cursorX + dirX * dist
-        var ny = cursorY + dirY * dist
-        var overX = 0f
-        var overY = 0f
-        if (nx < 0f) { overX = nx; nx = 0f } else if (nx > maxX) { overX = nx - maxX; nx = maxX }
-        if (ny < 0f) { overY = ny; ny = 0f } else if (ny > maxY) { overY = ny - maxY; ny = maxY }
-
-        val moved = nx != cursorX || ny != cursorY
-        cursorX = nx
-        cursorY = ny
-        if (moved) {
+        var nx = cursorX
+        var ny = cursorY
+        var scrollX = 0f
+        var scrollY = 0f
+        if (glideX) {
+            nx += axisX.dir * speedFor(axisX, now, MIN_SPEED_DP, MAX_SPEED_DP) * dt
+            if (nx < 0f || nx > maxX) {
+                nx = nx.coerceIn(0f, maxX)
+                scrollX = axisX.dir * speedFor(axisX, now, MIN_SCROLL_DP, MAX_SCROLL_DP) * dt
+            }
+        }
+        if (glideY) {
+            ny += axisY.dir * speedFor(axisY, now, MIN_SPEED_DP, MAX_SPEED_DP) * dt
+            if (ny < 0f || ny > maxY) {
+                ny = ny.coerceIn(0f, maxY)
+                scrollY = axisY.dir * speedFor(axisY, now, MIN_SCROLL_DP, MAX_SCROLL_DP) * dt
+            }
+        }
+        if (nx != cursorX || ny != cursorY) {
+            cursorX = nx
+            cursorY = ny
             updatePosition() // a translation change: no redraw needed
             callback?.onCursorMoved(cursorX, cursorY)
         }
-        if (overX != 0f || overY != 0f) {
-            // Pushing against an edge scrolls: slow at first for reading, faster while held.
-            val sx = if (overX != 0f) dirX * scrollSpeed * dt else 0f
-            val sy = if (overY != 0f) dirY * scrollSpeed * dt else 0f
-            callback?.onCursorEdge(sx, sy)
-        }
+        // Pushing against an edge scrolls: slow at first for reading, faster while held.
+        if (scrollX != 0f || scrollY != 0f) callback?.onCursorEdge(scrollX, scrollY)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -231,11 +318,22 @@ class CursorView @JvmOverloads constructor(
     }
 
     private companion object {
-        const val MIN_SPEED_DP = 260f
-        const val MAX_SPEED_DP = 1500f
-        const val RAMP_DELAY_S = 0.25f
-        const val RAMP_TIME_S = 1.1f
-        const val MIN_SCROLL_DP = 350f
+        /** One tap moves this far; a page edge scrolls [TAP_SCROLL_DP] instead. */
+        const val TAP_STEP_DP = 14f
+        const val TAP_SCROLL_DP = 90f
+
+        /** A key held this long starts gliding (remotes with real key repeat). */
+        const val HOLD_DELAY_MS = 220L
+
+        /** IR remotes repeat a held key as key-down/key-up pairs this far apart. */
+        const val DEFAULT_PULSE_MS = 110f
+        const val PULSE_MAX_INTERVAL_MS = 170L
+
+        const val MIN_SPEED_DP = 320f
+        const val MAX_SPEED_DP = 1400f
+        const val RAMP_DELAY_S = 0.45f
+        const val RAMP_TIME_S = 1.0f
+        const val MIN_SCROLL_DP = 400f
         const val MAX_SCROLL_DP = 1800f
         const val FADE_DELAY_MS = 5000L
     }

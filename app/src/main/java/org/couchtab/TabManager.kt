@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.util.Log
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -49,6 +50,16 @@ class Tab(var session: GeckoSession) {
     /** Address last written to the saved-tabs list; avoids saving on every progress update. */
     var savedUrl: String? = null
 
+    /** For the load-time log lines. */
+    var loadStartedAt = 0L
+    var blockedCount = 0
+
+    /** Opened from the start page: BACK on its first page returns to the bookmarks. */
+    var startPageBelow = false
+
+    /** Small screenshot for the tab switcher, taken when the tab was last shown. */
+    var preview: android.graphics.Bitmap? = null
+
     val isStartPage: Boolean get() = Prefs.isStartPage(url)
 
     val displayTitle: String get() = title.ifBlank { url }.ifBlank { "…" }
@@ -78,6 +89,12 @@ class TabManager(
 
         /** A page tried to open a window on another site and it was blocked. */
         fun onPopupBlocked(tab: Tab, uri: String)
+
+        /** The page showed its first content. */
+        fun onFirstPaint(tab: Tab)
+
+        /** The page finished loading. */
+        fun onPageLoaded(tab: Tab)
         val promptDelegate: GeckoSession.PromptDelegate
         val permissionDelegate: GeckoSession.PermissionDelegate
     }
@@ -101,10 +118,16 @@ class TabManager(
         val settings = GeckoSessionSettings.Builder()
             .userAgentMode(userAgentMode(desktop))
             .viewportMode(viewportMode(desktop))
+            .useTrackingProtection(prefs.fastBlocking)
             // Background tabs stop playing media instead of decoding it unseen.
             .suspendMediaWhenInactive(true)
             .build()
         return GeckoSession(settings)
+    }
+
+    fun applyFastBlocking() {
+        tabs.forEach { it.session.settings.setUseTrackingProtection(prefs.fastBlocking) }
+        current?.session?.reload()
     }
 
     fun applyDesktopMode() {
@@ -311,6 +334,11 @@ class TabManager(
                 listener.onExternalResponse(tab, response)
             }
 
+            override fun onFirstContentfulPaint(session: GeckoSession) {
+                Log.i(TAG, "first paint +${SystemClock.elapsedRealtime() - tab.loadStartedAt} ms ${tab.url}")
+                listener.onFirstPaint(tab)
+            }
+
             override fun onCrash(session: GeckoSession) = onProcessGone(tab)
 
             override fun onKill(session: GeckoSession) = onProcessGone(tab)
@@ -371,6 +399,9 @@ class TabManager(
 
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                tab.loadStartedAt = SystemClock.elapsedRealtime()
+                tab.blockedCount = 0
+                Log.i(TAG, "load start $url")
                 tab.loading = true
                 tab.progress = 5
                 tab.scrollY = 0
@@ -378,9 +409,11 @@ class TabManager(
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                Log.i(TAG, "load done +${SystemClock.elapsedRealtime() - tab.loadStartedAt} ms ok=$success blocked=${tab.blockedCount} ${tab.url}")
                 tab.loading = false
                 tab.progress = 100
                 listener.onTabUpdated(tab)
+                if (success) listener.onPageLoaded(tab)
             }
 
             override fun onProgressChange(session: GeckoSession, progress: Int) {
@@ -420,6 +453,12 @@ class TabManager(
             override fun onStop(session: GeckoSession, mediaSession: MediaSession) {
                 tab.mediaPlaying = false
                 listener.onMediaChanged(tab)
+            }
+        })
+
+        session.setContentBlockingDelegate(object : ContentBlocking.Delegate {
+            override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
+                tab.blockedCount++
             }
         })
 
@@ -492,7 +531,7 @@ class TabManager(
         private const val TAG = "couchtab"
 
         /** Pages kept loaded at once (the visible one included). */
-        const val MAX_LOADED_TABS = 3
+        const val MAX_LOADED_TABS = 2
         private const val CRASH_WINDOW_MS = 60_000L
         private const val MAX_CRASHES_IN_WINDOW = 2
         private val SECOND_LEVEL_SUFFIXES = setOf("co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go")

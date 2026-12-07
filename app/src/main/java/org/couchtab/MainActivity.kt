@@ -40,7 +40,8 @@ class MainActivity : Activity(),
     TabManager.Listener,
     ExtensionsManager.Host,
     CursorView.Callback,
-    StartPageView.Listener {
+    StartPageView.Listener,
+    TabSwitcher.Listener {
 
     private val app get() = application as CouchtabApp
     private val prefs get() = app.prefs
@@ -65,6 +66,7 @@ class MainActivity : Activity(),
     private lateinit var tabs: TabManager
     private lateinit var extensions: ExtensionsManager
     private lateinit var prompts: PromptHandler
+    private lateinit var tabSwitcher: TabSwitcher
 
     override val promptDelegate: GeckoSession.PromptDelegate get() = prompts
     override val permissionDelegate: GeckoSession.PermissionDelegate get() = prompts
@@ -82,7 +84,9 @@ class MainActivity : Activity(),
     private var lastHoverTime = 0L
     private var lastBackTime = 0L
     private var backLongPressed = false
-    private val thumbnailAttempted = mutableSetOf<String>()
+    /** The bookmark tile the current page was opened from, and when: it gets this page's picture
+     *  even when the site redirected to another address. */
+    private var openedBookmark: Triple<Tab, String, Long>? = null
 
     /** Tabs are saved shortly after every change, so they survive the app being killed. */
     private val saveTabsTask = Runnable { saveTabs() }
@@ -125,10 +129,18 @@ class MainActivity : Activity(),
         prompts = PromptHandler(this)
         tabs = TabManager(this, runtime, prefs, this)
         extensions = ExtensionsManager(this, runtime, this)
+        tabSwitcher = TabSwitcher(this, tabs, this)
         extensions.start()
 
         setupToolbar()
+        android.util.Log.i("couchtab", "activity created ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms after process start")
+        // Opened with a link from another app: open only that link. Started from the TV home
+        // screen: show the bookmarks at once instead of reloading the last page, which keeps a
+        // TV busy for many seconds while the engine and the ad blocker are still starting.
+        // The previous tabs stay in the tab switcher.
+        val opensLink = intent?.action == Intent.ACTION_VIEW && intent?.dataString != null
         restoreTabs()
+        if (!opensLink) openHome()
         handleIntent(intent)
     }
 
@@ -152,18 +164,49 @@ class MainActivity : Activity(),
     }
 
     private fun handleIntent(intent: Intent?) {
+        if (BuildConfig.DEBUG && intent != null) applyDebugExtras(intent)
         val url = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
-        tabs.newTab(url)
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("couchtab.reuse", false) && tabs.current != null) {
+            load(url) // measurements: keep using one tab
+        } else {
+            tabs.newTab(url)
+        }
     }
 
-    private fun restoreTabs() {
-        val saved = prefs.savedTabs
-        if (saved.isEmpty()) {
-            tabs.newTab(prefs.homeUrl)
-            return
+    /** Debug builds only: switch settings from adb to compare page load times, e.g.
+     *  `am start -a android.intent.action.VIEW -d URL --ez couchtab.fast false`. */
+    private fun applyDebugExtras(intent: Intent) {
+        if (intent.hasExtra("couchtab.fast")) {
+            prefs.fastBlocking = intent.getBooleanExtra("couchtab.fast", true)
+            tabs.applyFastBlocking()
         }
-        saved.forEach { tabs.restoreTab(it) }
-        tabs.select(tabs.tabs[prefs.savedTabIndex.coerceIn(saved.indices)])
+        if (intent.hasExtra("couchtab.desktop")) {
+            prefs.desktopMode = intent.getBooleanExtra("couchtab.desktop", true)
+            tabs.applyDesktopMode()
+        }
+        if (intent.getBooleanExtra("couchtab.closeall", false)) {
+            tabs.tabs.toList().forEach { tabs.close(it) }
+        }
+        intent.getStringExtra("couchtab.adnauseam")?.let { state ->
+            extensions.installed.firstOrNull { it.id == ExtensionsManager.ADNAUSEAM_ID }
+                ?.let { extensions.setEnabled(it, state == "on") }
+        }
+    }
+
+    /** Restores the tabs of the last run without loading any of them. */
+    private fun restoreTabs() {
+        prefs.savedTabs.forEach { tabs.restoreTab(it) }
+    }
+
+    /** Shows the start page (reusing an empty tab) or the custom home page in a new tab. */
+    private fun openHome() {
+        val home = prefs.homeUrl
+        if (Prefs.isStartPage(home)) {
+            val empty = tabs.tabs.lastOrNull { it.isStartPage }
+            if (empty != null) tabs.select(empty) else tabs.newTab(Prefs.START_PAGE)
+        } else {
+            tabs.newTab(home)
+        }
     }
 
     private fun saveTabs() {
@@ -184,7 +227,7 @@ class MainActivity : Activity(),
         findViewById<View>(R.id.btn_home).setOnClickListener { load(prefs.homeUrl) }
         urlButton.setOnClickListener { openAddressDialog() }
         bookmarkButton.setOnClickListener { toggleBookmark() }
-        tabsButton.setOnClickListener { showTabsDialog() }
+        tabsButton.setOnClickListener { showTabSwitcher() }
         findViewById<View>(R.id.btn_extensions).setOnClickListener { showExtensionsDialog() }
         modeButton.setOnClickListener { toggleCursorMode() }
         findViewById<View>(R.id.btn_settings).setOnClickListener { showSettingsDialog() }
@@ -272,7 +315,8 @@ class MainActivity : Activity(),
             startPage.setBookmarks(prefs.bookmarks)
             startPage.visibility = View.VISIBLE
             showToolbar(focus = false)
-            startPage.focusGrid()
+            // The grid can only take focus once it has been laid out.
+            startPage.post { startPage.focusGrid() }
         } else {
             startPage.visibility = View.GONE
             hideToolbar()
@@ -293,6 +337,7 @@ class MainActivity : Activity(),
     /** Loads [url] in the current tab. The start page is hidden right away. */
     private fun load(url: String) {
         val tab = tabs.current ?: run { tabs.newTab(url); return }
+        if (tab.isStartPage && !Prefs.isStartPage(url)) tab.startPageBelow = true
         tab.url = url
         tab.session.loadUri(url)
         hideToolbarAfterLoad()
@@ -328,16 +373,50 @@ class MainActivity : Activity(),
             toast(getString(R.string.bookmark_removed))
         } else {
             prefs.addBookmark(Bookmark(tab.title.ifBlank { tab.url }, tab.url))
-            captureThumbnail(tab.url)
+            captureThumbnails(listOf(tab.url))
             toast(getString(R.string.bookmark_added))
         }
         updateUi()
     }
 
-    private fun captureThumbnail(url: String) {
+    /** Bookmarks whose tile should show the page that is open in [tab]. */
+    private fun thumbnailTargets(tab: Tab): List<String> {
+        if (tab.isStartPage || !(tab.url.startsWith("http://") || tab.url.startsWith("https://"))) return emptyList()
+        val pageKey = Thumbnails.key(tab.url)
+        val urls = prefs.bookmarks.map { it.url }.filter { Thumbnails.key(it) == pageKey }.toMutableList()
+        openedBookmark?.let { (openedTab, url, at) ->
+            if (openedTab === tab && SystemClock.uptimeMillis() - at < OPENED_BOOKMARK_WINDOW_MS && url !in urls) urls += url
+        }
+        return urls
+    }
+
+    /**
+     * Pictures for bookmark tiles. Heavy pages (YouTube, news sites) first show grey placeholders
+     * and fill in their content many seconds later on a TV, so the picture is taken several times
+     * during a visit and each one replaces the one before: a while after the first paint, after
+     * the page finished loading, and once more later. Every visit refreshes it.
+     */
+    private fun scheduleThumbnail(tab: Tab, delayMs: Long) {
+        if (tab !== tabs.current || thumbnailTargets(tab).isEmpty()) return
+        val pageUrl = tab.url
+        geckoView.postDelayed({
+            if (tabs.current !== tab || tab.url != pageUrl || tab.fullScreen || startPage.visibility == View.VISIBLE) {
+                return@postDelayed
+            }
+            val targets = thumbnailTargets(tab)
+            if (targets.isNotEmpty()) captureThumbnails(targets)
+        }, delayMs)
+    }
+
+    private fun captureThumbnails(urls: List<String>) {
         geckoView.capturePixels().accept({ bitmap ->
-            if (bitmap != null && bitmap.width > 0) Thumbnails.save(this, url, bitmap)
-        }, { /* page not drawn yet: a tile letter is shown instead */ })
+            // Nothing painted yet: one of the later pictures of this visit will do.
+            if (bitmap == null || runCatching { Thumbnails.isBlank(bitmap) }.getOrDefault(true)) return@accept
+            android.util.Log.i("couchtab", "bookmark picture saved for ${urls.joinToString()}")
+            Thumbnails.saveAsync(this, urls, bitmap) {
+                if (startPage.visibility == View.VISIBLE) startPage.setBookmarks(prefs.bookmarks)
+            }
+        }, { /* the page has no frame yet */ })
     }
 
     private fun editBookmarkDialog(existing: Bookmark?, index: Int) {
@@ -387,7 +466,10 @@ class MainActivity : Activity(),
 
     override fun onStartPageSearch() = openAddressDialog()
 
-    override fun onOpenBookmark(bookmark: Bookmark) = load(bookmark.url)
+    override fun onOpenBookmark(bookmark: Bookmark) {
+        load(bookmark.url)
+        tabs.current?.let { openedBookmark = Triple(it, bookmark.url, SystemClock.uptimeMillis()) }
+    }
 
     override fun onAddBookmark() = editBookmarkDialog(null, -1)
 
@@ -426,28 +508,30 @@ class MainActivity : Activity(),
 
     // ---------------------------------------------------------------- tabs
 
-    private fun showTabsDialog() {
-        val list = tabs.tabs.toList()
-        val labels = list.map { tab ->
-            val title = if (tab.isStartPage) getString(R.string.start_page) else tab.displayTitle
-            if (tab === tabs.current) "▶  $title" else "     $title"
-        }.toTypedArray()
-        val dialog = Ui.dialog(this)
-            .setTitle(R.string.tabs_title)
-            .setItems(labels) { _, which -> list.getOrNull(which)?.let { tabs.select(it) } }
-            .setPositiveButton(R.string.new_tab) { _, _ -> tabs.newTab(prefs.homeUrl) }
-            .setNeutralButton(R.string.close_tab) { _, _ -> tabs.current?.let { tabs.close(it) } }
-            .create()
-        dialog.setOnShowListener {
-            dialog.listView?.setOnItemLongClickListener { _, _, position, _ ->
-                list.getOrNull(position)?.let { tabs.close(it) }
-                dialog.dismiss()
-                true
+    private fun showTabSwitcher() {
+        tabSwitcher.show()
+        // A fresh picture of the page that is open now, for its card.
+        val tab = tabs.current ?: return
+        if (tab.isStartPage) return
+        geckoView.capturePixels().accept({ bitmap ->
+            if (bitmap == null || runCatching { Thumbnails.isBlank(bitmap) }.getOrDefault(true)) return@accept
+            Thumbnails.previewAsync(bitmap) { preview ->
+                tab.preview = preview
+                tabSwitcher.updatePreview(tab)
             }
-            dialog.listView?.requestFocus()
-            dialog.listView?.setSelection(list.indexOf(tabs.current).coerceAtLeast(0))
-        }
-        dialog.show()
+        }, { })
+    }
+
+    override fun onSwitcherSelect(tab: Tab) = tabs.select(tab)
+
+    override fun onSwitcherClose(tab: Tab) = tabs.close(tab)
+
+    override fun onSwitcherNewTab() {
+        tabs.newTab(prefs.homeUrl)
+    }
+
+    override fun onSwitcherCloseOthers(keep: Tab) {
+        tabs.tabs.filter { it !== keep }.forEach { tabs.close(it) }
     }
 
     // ---------------------------------------------------------------- TabManager.Listener
@@ -472,20 +556,20 @@ class MainActivity : Activity(),
         }
         if (tab !== tabs.current) return
         updateUi()
-        // Give bookmarks without a thumbnail a screenshot once their page has loaded.
-        if (!tab.loading && !tab.isStartPage && tab.url !in thumbnailAttempted &&
-            prefs.isBookmarked(tab.url) && !Thumbnails.has(this, tab.url)
-        ) {
-            thumbnailAttempted += tab.url
-            val url = tab.url
-            geckoView.postDelayed({ if (tabs.current?.url == url) captureThumbnail(url) }, 1500)
-        }
     }
+
+    override fun onFirstPaint(tab: Tab) {
+        scheduleThumbnail(tab, 6_000)
+        scheduleThumbnail(tab, 15_000)
+    }
+
+    override fun onPageLoaded(tab: Tab) = scheduleThumbnail(tab, 4_000)
 
     override fun onTabsChanged() {
         if (!::tabsButton.isInitialized) return // called while tabs are restored in onCreate
         tabsButton.text = tabs.tabs.size.toString()
         scheduleSaveTabs()
+        if (::tabSwitcher.isInitialized) tabSwitcher.refresh()
     }
 
     override fun onFullScreen(tab: Tab, fullScreen: Boolean) {
@@ -565,8 +649,9 @@ class MainActivity : Activity(),
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Android is short of memory (or the user left the app): unload all background tabs.
-        if (level >= TRIM_MEMORY_RUNNING_LOW && ::tabs.isInitialized) tabs.unloadBackgroundTabs()
+        // Android is getting short of memory (or the user left the app): unload all background
+        // tabs early, before the TV starts swapping and everything freezes.
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE && ::tabs.isInitialized) tabs.unloadBackgroundTabs()
     }
 
     override fun onMediaChanged(tab: Tab) {
@@ -894,6 +979,7 @@ class MainActivity : Activity(),
             getString(R.string.setting_desktop, if (prefs.desktopMode) on else off),
             getString(R.string.setting_search, prefs.searchEngine.name),
             getString(R.string.setting_block_popups, if (prefs.blockPopups) on else off),
+            getString(R.string.setting_fast_blocking, if (prefs.fastBlocking) on else off),
             getString(R.string.setting_home, home),
             getString(R.string.setting_cursor_speed, speed),
             getString(R.string.setting_clear_data),
@@ -914,11 +1000,16 @@ class MainActivity : Activity(),
                         prefs.blockPopups = !prefs.blockPopups
                         showSettingsDialog()
                     }
-                    3 -> chooseHomePage()
-                    4 -> chooseCursorSpeed()
-                    5 -> confirmClearData()
-                    6 -> tabs.newTab("about:config")
-                    7 -> showAbout()
+                    3 -> {
+                        prefs.fastBlocking = !prefs.fastBlocking
+                        tabs.applyFastBlocking()
+                        showSettingsDialog()
+                    }
+                    4 -> chooseHomePage()
+                    5 -> chooseCursorSpeed()
+                    6 -> confirmClearData()
+                    7 -> tabs.newTab("about:config")
+                    8 -> showAbout()
                 }
             }
             .setNegativeButton(R.string.close, null)
@@ -1039,15 +1130,19 @@ class MainActivity : Activity(),
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val dx = when (code) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
                 val dy = when (code) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> 0 }
-                if (down && event.repeatCount == 0) {
-                    // A fresh UP press at the top edge of a page that is scrolled to the top opens the toolbar.
-                    if (dy < 0 && cursor.atTop && touchTarget == null && popupPanel.visibility != View.VISIBLE &&
-                        (tabs.current?.scrollY ?: 0) <= 0
+                if (down) {
+                    // A pending OK release would turn this move into a drag: finish the click first.
+                    if (okHeld && !okKeyDown) finishOkPress()
+                    val wasAtTop = cursor.atTop
+                    // Every key-down goes to the pointer: it tells auto-repeat and IR pulses from new presses.
+                    val fresh = cursor.press(dx, dy)
+                    // A new UP press at the top edge of a page scrolled to the top opens the toolbar.
+                    if (fresh && dy < 0 && wasAtTop && touchTarget == null &&
+                        popupPanel.visibility != View.VISIBLE && (tabs.current?.scrollY ?: 0) <= 0
                     ) {
+                        cursor.stop()
                         showToolbar()
-                        return true
                     }
-                    cursor.press(dx, dy)
                 } else if (up) {
                     cursor.release(dx, dy)
                 }
@@ -1055,13 +1150,25 @@ class MainActivity : Activity(),
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                if (down && event.repeatCount == 0) {
-                    cursor.clickPressed = true
-                    cursor.reveal()
-                    sendTouch(MotionEvent.ACTION_DOWN)
+                if (down) {
+                    okKeyDown = true
+                    if (event.repeatCount == 0) {
+                        if (okHeld) {
+                            // IR remotes repeat a held OK as down/up pairs: still the same press.
+                            cursor.removeCallbacks(okRelease)
+                        } else {
+                            okHeld = true
+                            cursor.clickPressed = true
+                            cursor.reveal()
+                            sendTouch(MotionEvent.ACTION_DOWN)
+                        }
+                    }
                 } else if (up) {
-                    cursor.clickPressed = false
-                    sendTouch(MotionEvent.ACTION_UP)
+                    okKeyDown = false
+                    // Lift the finger only if no next pulse follows, so a held OK is one long press
+                    // (link menu) and never two taps (which the page could take as a double tap).
+                    cursor.removeCallbacks(okRelease)
+                    cursor.postDelayed(okRelease, OK_RELEASE_GRACE_MS)
                 }
                 return true
             }
@@ -1075,6 +1182,19 @@ class MainActivity : Activity(),
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** OK is held down as a touch on the page (merging IR pulses). */
+    private var okHeld = false
+    private var okKeyDown = false
+    private val okRelease = Runnable { finishOkPress() }
+
+    private fun finishOkPress() {
+        cursor.removeCallbacks(okRelease)
+        if (!okHeld) return
+        okHeld = false
+        cursor.clickPressed = false
+        sendTouch(MotionEvent.ACTION_UP)
     }
 
     private fun handleBackKey(event: KeyEvent): Boolean {
@@ -1108,6 +1228,11 @@ class MainActivity : Activity(),
             }
             toolbarVisible && startPage.visibility != View.VISIBLE -> hideToolbar()
             tab?.canGoBack == true -> tab.session.goBack()
+            // The start page leaves no history entry: go back to it by hand.
+            tab != null && tab.startPageBelow && !tab.isStartPage -> {
+                tab.startPageBelow = false
+                load(Prefs.START_PAGE)
+            }
             tab != null && tab.closeOnBack && tabs.tabs.size > 1 -> tabs.close(tab)
             SystemClock.uptimeMillis() - lastBackTime < EXIT_WINDOW_MS -> finish()
             else -> {
@@ -1195,6 +1320,7 @@ class MainActivity : Activity(),
     }
 
     override fun onCursorRest(x: Float, y: Float) {
+        android.util.Log.i("couchtab", "pointer at ${x.toInt()},${y.toInt()}")
         if (touchTarget == null) sendHover()
     }
 
@@ -1281,7 +1407,11 @@ class MainActivity : Activity(),
     private companion object {
         const val LONG_PRESS_MS = 600L
         const val EXIT_WINDOW_MS = 2500L
-        const val HOVER_INTERVAL_MS = 150L
+        const val HOVER_INTERVAL_MS = 300L
+        const val OK_RELEASE_GRACE_MS = 140L
+
+        /** How long after opening a bookmark tile its page counts as that bookmark's page. */
+        const val OPENED_BOOKMARK_WINDOW_MS = 40_000L
 
         val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BOOKMARK, KeyEvent.KEYCODE_GUIDE,

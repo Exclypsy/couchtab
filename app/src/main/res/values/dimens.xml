@@ -5,4 +5,6 @@
     <dimen name="tile_width">196dp</dimen>
     <dimen name="tile_image_height">110dp</dimen>
     <dimen name="popup_width">440dp</dimen>
+    <dimen name="tab_card_width">240dp</dimen>
+    <dimen name="tab_card_image_height">135dp</dimen>
 </resources>

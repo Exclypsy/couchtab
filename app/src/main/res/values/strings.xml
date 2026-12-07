@@ -102,11 +102,19 @@
     <string name="load_error_title">This page could not be loaded</string>
     <string name="load_error_text">Error %1$s. Check the address or the network connection.</string>
 
+    <!-- Tab switcher -->
+    <string name="tabs_count">Tabs (%1$d)</string>
+    <string name="new_tab_button">+  New tab</string>
+    <string name="close_other_tabs">Close other tabs</string>
+    <string name="tab_close">✕  Close</string>
+    <string name="tabs_hint">OK opens a tab · ▼ then OK closes it · BACK returns to the page</string>
+
     <!-- Settings -->
     <string name="on">on</string>
     <string name="off">off</string>
     <string name="setting_desktop">Desktop sites: %1$s</string>
     <string name="setting_search">Search engine: %1$s</string>
+    <string name="setting_fast_blocking">Fast ad &amp; tracker blocking: %1$s</string>
     <string name="setting_home">Home page: %1$s</string>
     <string name="setting_cursor_speed">Pointer speed: %1$s</string>
     <string name="setting_clear_data">Clear cookies and site data</string>
