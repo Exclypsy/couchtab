@@ -2,7 +2,9 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="@dimen/tab_card_width"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="20dp"
+    android:layout_marginEnd="28dp"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical">
 
     <!-- The card itself: OK opens the tab. -->
@@ -13,16 +15,17 @@
         android:background="@drawable/bg_tab_card"
         android:clickable="true"
         android:focusable="true"
-        android:foreground="@drawable/fg_card_focus">
+        android:foreground="@drawable/fg_card_focus"
+        android:stateListAnimator="@animator/focus_lift">
 
         <TextView
             android:id="@+id/card_letter"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:textColor="@color/brand_paper"
-            android:textSize="40sp"
-            android:textStyle="bold" />
+            android:textSize="40sp" />
 
         <ImageView
             android:id="@+id/card_preview"
@@ -45,11 +48,12 @@
         android:id="@+id/card_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="14dp"
         android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
         android:singleLine="true"
         android:textColor="@color/text_primary"
-        android:textSize="16sp" />
+        android:textSize="15sp" />
 
     <TextView
         android:id="@+id/card_host"
@@ -65,6 +69,7 @@
         style="@style/Couchtab.Button"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
+        android:minHeight="40dp"
         android:text="@string/tab_close" />
 </LinearLayout>

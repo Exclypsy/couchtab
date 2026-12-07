@@ -16,6 +16,8 @@ import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.AdapterView
 import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import android.widget.GridView
@@ -35,7 +37,6 @@ class StartPageView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs) {
 
     interface Listener {
-        fun onStartPageSearch()
         fun onOpenBookmark(bookmark: Bookmark)
         fun onAddBookmark()
         fun onBookmarkOptions(bookmark: Bookmark, index: Int)
@@ -46,6 +47,9 @@ class StartPageView @JvmOverloads constructor(
     private val grid: GridView
     private val adapter = TileAdapter()
     private var bookmarks: List<Bookmark> = emptyList()
+
+    /** The tile drawn grown and raised: the selected one while the grid has focus. */
+    private var lifted: View? = null
 
     init {
         LayoutInflater.from(context).inflate(R.layout.view_start_page, this, true)
@@ -60,7 +64,48 @@ class StartPageView @JvmOverloads constructor(
             listener?.onBookmarkOptions(bookmark, position)
             true
         }
-        findViewById<View>(R.id.start_search).setOnClickListener { listener?.onStartPageSearch() }
+        // tvOS-style focus: the selected tile grows and lifts instead of getting a frame drawn
+        // around it by the grid.
+        grid.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = updateLift()
+            override fun onNothingSelected(parent: AdapterView<*>?) = updateLift()
+        }
+        grid.setOnFocusChangeListener { _, _ -> updateLift() }
+        grid.viewTreeObserver.addOnGlobalLayoutListener { updateLift() }
+    }
+
+    private fun updateLift() {
+        val target = if (grid.hasFocus()) grid.selectedView else null
+        if (target === lifted) return
+        lifted?.let { setLifted(it, false, animate = true) }
+        target?.let { setLifted(it, true, animate = true) }
+        lifted = target
+    }
+
+    private fun setLifted(tile: View, on: Boolean, animate: Boolean) {
+        val frame = tile.findViewById<View>(R.id.tile_frame) as FrameLayout
+        val scale = if (on) LIFT_SCALE else 1f
+        val shadow = if (on) Ui.dp(context, 14).toFloat() else 0f
+        // The picture's caption moves down with the grown picture so they never overlap.
+        val shift = if (on) Ui.dp(context, 7).toFloat() else 0f
+        val captions = listOf(tile.findViewById<View>(R.id.tile_title), tile.findViewById<View>(R.id.tile_host))
+        frame.foreground = if (on) context.getDrawable(R.drawable.fg_tile_focus) else null
+        // Drawn above the neighbouring tiles while raised.
+        tile.translationZ = shadow
+        if (animate) {
+            frame.animate().scaleX(scale).scaleY(scale).translationZ(shadow)
+                .setDuration(LIFT_MS).setInterpolator(EASE).start()
+            captions.forEach { it.animate().translationY(shift).setDuration(LIFT_MS).setInterpolator(EASE).start() }
+        } else {
+            frame.animate().cancel()
+            frame.scaleX = scale
+            frame.scaleY = scale
+            frame.translationZ = shadow
+            captions.forEach {
+                it.animate().cancel()
+                it.translationY = shift
+            }
+        }
     }
 
     fun setBookmarks(list: List<Bookmark>) {
@@ -80,6 +125,11 @@ class StartPageView @JvmOverloads constructor(
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_tile, parent, false)
+            if (convertView != null) {
+                // A recycled tile starts flat; updateLift() raises the right one after layout.
+                setLifted(view, false, animate = false)
+                if (view === lifted) lifted = null
+            }
             val frame = view.findViewById<View>(R.id.tile_frame)
             val letter = view.findViewById<TextView>(R.id.tile_letter)
             val thumb = view.findViewById<ImageView>(R.id.tile_thumb)
@@ -107,13 +157,17 @@ class StartPageView @JvmOverloads constructor(
 
         private fun tileBackground(color: Int) = GradientDrawable().apply {
             setColor(color)
-            cornerRadius = Ui.dp(context, 10).toFloat()
+            cornerRadius = Ui.dp(context, 12).toFloat()
         }
 
         private fun colorFor(key: String): Int = PALETTE[(key.hashCode() and 0x7fffffff) % PALETTE.size]
     }
 
     private companion object {
+        const val LIFT_SCALE = 1.1f
+        const val LIFT_MS = 160L
+        val EASE = DecelerateInterpolator(2f)
+
         // Muted tones that sit quietly on the brand's Ink background (letters are Paper).
         val PALETTE = intArrayOf(
             0xFF2B3A55.toInt(), 0xFF3A2F4F.toInt(), 0xFF4A3328.toInt(), 0xFF1F4A3A.toInt(),

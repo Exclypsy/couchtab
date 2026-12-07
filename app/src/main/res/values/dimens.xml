@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="toolbar_height">68dp</dimen>
-    <dimen name="start_top_padding">96dp</dimen>
-    <dimen name="tile_width">196dp</dimen>
-    <dimen name="tile_image_height">110dp</dimen>
+    <dimen name="toolbar_height">60dp</dimen>
+    <dimen name="toolbar_margin_top">14dp</dimen>
+    <dimen name="safe_side">48dp</dimen>
+    <dimen name="start_top_padding">100dp</dimen>
+    <dimen name="tile_width">192dp</dimen>
+    <dimen name="tile_image_height">108dp</dimen>
     <dimen name="popup_width">440dp</dimen>
     <dimen name="tab_card_width">240dp</dimen>
     <dimen name="tab_card_image_height">135dp</dimen>

@@ -137,10 +137,8 @@ class TabSwitcher(
             // Focus the card that took this one's place (or the one before it).
             rebuild(focus = tabs.tabs.getOrNull(index) ?: tabs.tabs.getOrNull(index - 1))
         }
-        // The focused card grows a little (as on TV home screens) and is kept in view.
+        // The focused card grows and lifts (animator/focus_lift) and is kept in view.
         body.setOnFocusChangeListener { v, hasFocus ->
-            val scale = if (hasFocus) 1.06f else 1f
-            v.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
             if (hasFocus) scrollToShow(v.parent as View)
         }
         return view

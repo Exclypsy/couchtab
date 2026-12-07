@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Round focus platter (it also grows and lifts: animator/focus_lift). -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
-        <shape android:shape="rectangle">
+        <shape android:shape="oval">
             <solid android:color="@color/accent" />
             <stroke android:width="2dp" android:color="@color/focus" />
-            <corners android:radius="10dp" />
         </shape>
     </item>
     <item android:state_pressed="true">
-        <shape android:shape="rectangle">
+        <shape android:shape="oval">
             <solid android:color="#33FFFFFF" />
-            <corners android:radius="10dp" />
         </shape>
     </item>
     <item android:drawable="@android:color/transparent" />

@@ -3,10 +3,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
+    android:clipChildren="false"
     android:paddingStart="40dp"
-    android:paddingTop="24dp"
+    android:paddingTop="28dp"
     android:paddingEnd="40dp"
-    android:paddingBottom="20dp">
+    android:paddingBottom="24dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,9 +20,9 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
             android:textColor="@color/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:textSize="24sp" />
 
         <Button
             android:id="@+id/switcher_new"
@@ -43,20 +44,23 @@
         android:id="@+id/switcher_scroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="16dp"
+        android:clipChildren="false"
         android:clipToPadding="false"
         android:fillViewport="false"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="12dp"
         android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/switcher_row"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp" />
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp" />
     </HorizontalScrollView>
 
     <TextView

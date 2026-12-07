@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Bookmark tile: a 16:9 picture with the title underneath. The focused tile lifts (StartPageView). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="@dimen/tile_width"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="8dp">
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical">
 
     <FrameLayout
         android:id="@+id/tile_frame"
@@ -14,10 +16,10 @@
             android:id="@+id/tile_letter"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:textColor="@color/brand_paper"
-            android:textSize="44sp"
-            android:textStyle="bold" />
+            android:textSize="40sp" />
 
         <ImageView
             android:id="@+id/tile_thumb"
@@ -31,16 +33,18 @@
         android:id="@+id/tile_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="12dp"
         android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
         android:singleLine="true"
         android:textColor="@color/text_primary"
-        android:textSize="16sp" />
+        android:textSize="15sp" />
 
     <TextView
         android:id="@+id/tile_host"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="1dp"
         android:ellipsize="end"
         android:singleLine="true"
         android:textColor="@color/text_secondary"

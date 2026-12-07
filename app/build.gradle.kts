@@ -15,8 +15,8 @@ android {
         applicationId = "org.couchtab"
         minSdk = 26 // GeckoView's minimum
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.1.5"
+        versionCode = 7
+        versionName = "0.1.6"
     }
 
     // GeckoView ships native code for three ABIs. Build one APK per ABI.

@@ -464,7 +464,6 @@ class MainActivity : Activity(),
         updateUi()
     }
 
-    override fun onStartPageSearch() = openAddressDialog()
 
     override fun onOpenBookmark(bookmark: Bookmark) {
         load(bookmark.url)
