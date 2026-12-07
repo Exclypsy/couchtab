@@ -123,7 +123,7 @@ class MainActivity : Activity(),
         startPage.listener = this
 
         prompts = PromptHandler(this)
-        tabs = TabManager(runtime, prefs, this)
+        tabs = TabManager(this, runtime, prefs, this)
         extensions = ExtensionsManager(this, runtime, this)
         extensions.start()
 
@@ -168,7 +168,7 @@ class MainActivity : Activity(),
 
     private fun saveTabs() {
         if (!::tabs.isInitialized || tabs.tabs.isEmpty()) return
-        prefs.savedTabs = tabs.tabs.map { it.url.ifBlank { Prefs.START_PAGE } }
+        prefs.savedTabs = tabs.tabs.map { it.retryUrl ?: it.url.ifBlank { Prefs.START_PAGE } }
         prefs.savedTabIndex = tabs.tabs.indexOf(tabs.current).coerceAtLeast(0)
     }
 
@@ -509,6 +509,22 @@ class MainActivity : Activity(),
         }
     }
 
+    private var lastPopupToast = 0L
+
+    override fun onPopupBlocked(tab: Tab, uri: String) {
+        val now = SystemClock.uptimeMillis()
+        if (tab !== tabs.current || now - lastPopupToast < 4000) return
+        lastPopupToast = now
+        toast(getString(R.string.popup_blocked))
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Android is short of memory (or the user left the app): unload all background tabs.
+        if (level >= TRIM_MEMORY_RUNNING_LOW && ::tabs.isInitialized) tabs.unloadBackgroundTabs()
+    }
+
     override fun onMediaChanged(tab: Tab) {
         if (tab === tabs.current) updateKeepScreenOn()
     }
@@ -696,6 +712,19 @@ class MainActivity : Activity(),
 
     override fun showMessage(message: String) = toast(message)
 
+    override fun onExtensionInstalled(extension: WebExtension) {
+        if (extension.id != ExtensionsManager.ADNAUSEAM_ID) return
+        // AdNauseam's welcome page starts with every protection switched off.
+        geckoView.postDelayed({
+            if (isFinishing) return@postDelayed
+            Ui.dialog(this)
+                .setTitle(R.string.adnauseam_setup_title)
+                .setMessage(R.string.adnauseam_setup_message)
+                .setPositiveButton(android.R.string.ok, null)
+                .showFocused()
+        }, 1500)
+    }
+
     private fun showExtensionsDialog() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -816,6 +845,7 @@ class MainActivity : Activity(),
         val items = arrayOf(
             getString(R.string.setting_desktop, if (prefs.desktopMode) on else off),
             getString(R.string.setting_search, prefs.searchEngine.name),
+            getString(R.string.setting_block_popups, if (prefs.blockPopups) on else off),
             getString(R.string.setting_home, home),
             getString(R.string.setting_cursor_speed, speed),
             getString(R.string.setting_clear_data),
@@ -832,11 +862,15 @@ class MainActivity : Activity(),
                         showSettingsDialog()
                     }
                     1 -> chooseSearchEngine()
-                    2 -> chooseHomePage()
-                    3 -> chooseCursorSpeed()
-                    4 -> confirmClearData()
-                    5 -> tabs.newTab("about:config")
-                    6 -> showAbout()
+                    2 -> {
+                        prefs.blockPopups = !prefs.blockPopups
+                        showSettingsDialog()
+                    }
+                    3 -> chooseHomePage()
+                    4 -> chooseCursorSpeed()
+                    5 -> confirmClearData()
+                    6 -> tabs.newTab("about:config")
+                    7 -> showAbout()
                 }
             }
             .setNegativeButton(R.string.close, null)

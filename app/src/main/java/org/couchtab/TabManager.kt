@@ -1,8 +1,10 @@
 package org.couchtab
 
+import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.TextUtils
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -34,6 +36,15 @@ class Tab(var session: GeckoSession) {
     /** Opened by a page or an extension: BACK with no history closes it and returns to the opener. */
     var closeOnBack = false
 
+    /** When the tab was last shown; the least recently used tabs are unloaded first. */
+    var lastUsed = 0L
+
+    /** Recent content-process deaths, to stop endless reloads of a page that runs out of memory. */
+    val processDeaths = ArrayDeque<Long>()
+
+    /** The page that was replaced by the "out of memory" notice, so it is what gets saved and retried. */
+    var retryUrl: String? = null
+
     val isStartPage: Boolean get() = Prefs.isStartPage(url)
 
     val displayTitle: String get() = title.ifBlank { url }.ifBlank { "…" }
@@ -44,6 +55,7 @@ class Tab(var session: GeckoSession) {
  * simple [Listener] events for the UI.
  */
 class TabManager(
+    private val context: Context,
     private val runtime: GeckoRuntime,
     private val prefs: Prefs,
     private val listener: Listener,
@@ -59,6 +71,9 @@ class TabManager(
 
         /** A link with a non-web scheme (intent:, market:, mailto: ...). Returns a URL to load instead, if any. */
         fun onExternalUri(tab: Tab, uri: String): String?
+
+        /** A page tried to open a window on another site and it was blocked. */
+        fun onPopupBlocked(tab: Tab, uri: String)
         val promptDelegate: GeckoSession.PromptDelegate
         val permissionDelegate: GeckoSession.PermissionDelegate
     }
@@ -136,12 +151,14 @@ class TabManager(
     fun select(tab: Tab) {
         val previous = current
         current = tab
+        tab.lastUsed = SystemClock.elapsedRealtime()
         if (previous != null && previous !== tab && previous.session.isOpen) {
             previous.session.setActive(false)
             runtime.webExtensionController.setTabActive(previous.session, false)
         }
         if (tab.needsRecovery) {
             recover(tab)
+            unloadBackgroundTabs(MAX_LOADED_TABS - 1)
             return
         }
         whenOpen(tab) {
@@ -151,6 +168,22 @@ class TabManager(
                 listener.onTabSelected(tab)
             }
         }
+        unloadBackgroundTabs(MAX_LOADED_TABS - 1)
+    }
+
+    /**
+     * Frees memory by closing the sessions of background tabs, keeping the [keep] most recently
+     * used ones (and any that play media). Unloaded tabs keep their address and reload when shown.
+     * A TV has 1.5–2 GB of RAM shared with the system, so only a few pages can stay loaded.
+     */
+    fun unloadBackgroundTabs(keep: Int = 0) {
+        tabs.filter { it !== current && !it.needsRecovery && !it.mediaPlaying && it.session.isOpen }
+            .sortedByDescending { it.lastUsed }
+            .drop(keep)
+            .forEach { tab ->
+                tab.needsRecovery = true
+                runCatching { tab.session.close() }
+            }
     }
 
     fun close(tab: Tab) {
@@ -176,8 +209,12 @@ class TabManager(
         }
     }
 
-    /** The content process crashed or was killed (TVs are low on RAM): start a fresh session. */
-    private fun recover(tab: Tab) {
+    /**
+     * Starts a fresh session for a tab whose content process died (TVs are low on RAM), or that was
+     * unloaded or restored lazily. With [outOfMemory] a notice is shown instead of loading the
+     * page again, which would only run out of memory once more.
+     */
+    private fun recover(tab: Tab, outOfMemory: Boolean = false) {
         tab.needsRecovery = false
         val old = tab.session
         val fresh = createSession()
@@ -185,7 +222,14 @@ class TabManager(
         attachDelegates(tab)
         fresh.open(runtime)
         registerExtensionDelegates(tab)
-        fresh.loadUri(tab.url.ifBlank { prefs.homeUrl })
+        val target = tab.retryUrl ?: tab.url.ifBlank { prefs.homeUrl }
+        if (outOfMemory) {
+            tab.retryUrl = target
+            tab.processDeaths.clear()
+            fresh.loadUri(outOfMemoryPage(target))
+        } else {
+            fresh.loadUri(target)
+        }
         if (current === tab) {
             fresh.setActive(true)
             runtime.webExtensionController.setTabActive(fresh, true)
@@ -195,7 +239,17 @@ class TabManager(
     }
 
     private fun onProcessGone(tab: Tab) {
-        if (current === tab) handler.post { recover(tab) } else tab.needsRecovery = true
+        val now = SystemClock.elapsedRealtime()
+        while (tab.processDeaths.isNotEmpty() && now - tab.processDeaths.first() > CRASH_WINDOW_MS) {
+            tab.processDeaths.removeFirst()
+        }
+        tab.processDeaths.addLast(now)
+        if (current !== tab) {
+            tab.needsRecovery = true
+            return
+        }
+        val outOfMemory = tab.processDeaths.size >= MAX_CRASHES_IN_WINDOW
+        handler.post { if (current === tab) recover(tab, outOfMemory) else tab.needsRecovery = true }
     }
 
     private fun registerExtensionDelegates(tab: Tab) {
@@ -258,6 +312,7 @@ class TabManager(
                 hasUserGesture: Boolean,
             ) {
                 tab.url = url.orEmpty()
+                if (!tab.url.startsWith("data:")) tab.retryUrl = null
                 listener.onTabUpdated(tab)
             }
 
@@ -282,7 +337,13 @@ class TabManager(
                 return GeckoResult.deny()
             }
 
-            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                // Pop-ups to other sites are almost always ads on a TV: block them, which also
+                // keeps them from filling the memory with extra tabs.
+                if (prefs.blockPopups && !isAllowedNewWindow(tab.url, uri)) {
+                    listener.onPopupBlocked(tab, uri)
+                    return null
+                }
                 val newSession = createSession()
                 adoptSession(newSession, uri, select = true)
                 return GeckoResult.fromValue(newSession)
@@ -353,23 +414,59 @@ class TabManager(
         session.setPermissionDelegate(listener.permissionDelegate)
     }
 
-    private fun errorPage(uri: String?, error: WebRequestError): String {
-        val target = TextUtils.htmlEncode(uri.orEmpty())
+    private fun errorPage(uri: String?, error: WebRequestError): String = noticePage(
+        title = context.getString(R.string.load_error_title),
+        address = uri.orEmpty(),
+        text = context.getString(R.string.load_error_text, "${error.category}/0x${Integer.toHexString(error.code)}"),
+    )
+
+    private fun outOfMemoryPage(uri: String): String = noticePage(
+        title = context.getString(R.string.memory_error_title),
+        address = uri,
+        text = context.getString(R.string.memory_error_text),
+        retryUrl = uri,
+    )
+
+    private fun noticePage(title: String, address: String, text: String, retryUrl: String? = null): String {
+        val enc = { value: String -> TextUtils.htmlEncode(value) }
+        val retry = retryUrl?.let {
+            """<p><a href="${enc(it)}">${enc(context.getString(R.string.memory_error_retry))}</a></p>"""
+        }.orEmpty()
         val html = """
             <!doctype html><html><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width">
-            <title>Page not available</title>
+            <title>${enc(title)}</title>
             <style>
               body{background:#0f1115;color:#f4f2ee;font:20px sans-serif;display:flex;
                    align-items:center;justify-content:center;height:90vh;margin:0}
-              div{max-width:70%} h1{font-size:30px} code{color:#9ab}
+              div{max-width:70%} h1{font-size:30px} code{color:#9aa0aa;word-break:break-all}
+              a{display:inline-block;margin-top:12px;padding:14px 28px;border-radius:28px;
+                background:#f4f2ee;color:#0f1115;text-decoration:none;font-weight:bold}
             </style></head><body><div>
-            <h1>This page could not be loaded</h1>
-            <p><code>$target</code></p>
-            <p>Error ${error.category}/0x${Integer.toHexString(error.code)}. Check the address or the network connection.</p>
+            <h1>${enc(title)}</h1>
+            <p><code>${enc(address)}</code></p>
+            <p>${enc(text)}</p>
+            $retry
             </div></body></html>
         """.trimIndent()
         return "data:text/html;charset=utf-8," + Uri.encode(html)
+    }
+
+    /** New windows are allowed to the opener's own site and from/to extension pages. */
+    private fun isAllowedNewWindow(openerUrl: String, targetUrl: String): Boolean {
+        if (openerUrl.startsWith("moz-extension:") || targetUrl.startsWith("moz-extension:")) return true
+        val opener = siteOf(openerUrl) ?: return false
+        return opener == siteOf(targetUrl)
+    }
+
+    /** Rough "registrable domain": www.news.example.co.uk -> example.co.uk, m.sme.sk -> sme.sk. */
+    private fun siteOf(url: String): String? {
+        val host = Uri.parse(url).host?.lowercase()?.trimEnd('.') ?: return null
+        val labels = host.split('.')
+        if (labels.size <= 2) return host
+        val secondLevel = labels[labels.size - 2]
+        val keep = if (labels.last().length == 2 && secondLevel in SECOND_LEVEL_SUFFIXES) 3 else 2
+        return labels.takeLast(keep).joinToString(".")
     }
 
     private fun userAgentMode(desktop: Boolean) =
@@ -379,6 +476,12 @@ class TabManager(
         if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
 
     companion object {
+        /** Pages kept loaded at once (the visible one included). */
+        const val MAX_LOADED_TABS = 3
+        private const val CRASH_WINDOW_MS = 60_000L
+        private const val MAX_CRASHES_IN_WINDOW = 2
+        private val SECOND_LEVEL_SUFFIXES = setOf("co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go")
+
         private val WEB_SCHEMES = setOf(
             "http", "https", "about", "data", "blob", "file", "moz-extension", "resource",
             "javascript", "view-source", "chrome",

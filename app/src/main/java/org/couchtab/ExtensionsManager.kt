@@ -42,6 +42,9 @@ class ExtensionsManager(
 
         fun openOptionsPage(extension: WebExtension)
         fun showMessage(message: String)
+
+        /** Called after the user installed [extension] from the app. */
+        fun onExtensionInstalled(extension: WebExtension)
     }
 
     private val controller: WebExtensionController get() = runtime.webExtensionController
@@ -105,7 +108,10 @@ class ExtensionsManager(
     fun install(url: String) {
         host.showMessage(context.getString(R.string.ext_downloading))
         controller.install(url, WebExtensionController.INSTALLATION_METHOD_MANAGER).accept({ extension ->
-            if (extension != null) host.showMessage(context.getString(R.string.ext_installed, extension.metaData.name ?: extension.id))
+            if (extension != null) {
+                host.showMessage(context.getString(R.string.ext_installed, extension.metaData.name ?: extension.id))
+                host.onExtensionInstalled(extension)
+            }
             refresh()
         }, { error ->
             Log.w(TAG, "Install failed: $url", error)
@@ -195,5 +201,6 @@ class ExtensionsManager(
         )
 
         const val AMO_URL = "https://addons.mozilla.org/android/"
+        const val ADNAUSEAM_ID = "adnauseam@rednoise.org"
     }
 }

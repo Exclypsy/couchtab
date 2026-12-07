@@ -160,6 +160,10 @@ class PromptHandler(private val activity: Activity) : PromptDelegate, Permission
         return once.result
     }
 
+    /** Gecko's own pop-up blocker caught a window opened without a click: keep it blocked. */
+    override fun onPopupPrompt(session: GeckoSession, prompt: PromptDelegate.PopupPrompt): GeckoResult<PromptResponse> =
+        GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
+
     override fun onRepostConfirmPrompt(session: GeckoSession, prompt: RepostConfirmPrompt): GeckoResult<PromptResponse>? {
         if (!canShow()) return null
         val once = Once<PromptResponse>()

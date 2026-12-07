@@ -84,6 +84,16 @@
     <string name="ext_err_blocked">zablokované Mozillou</string>
     <string name="ext_err_cancelled">zrušené</string>
 
+    <string name="popup_blocked">Vyskakovacie okno zablokované. Odkaz otvoríš v novej karte podržaním OK.</string>
+    <string name="setting_block_popups">Blokovať vyskakovacie okná: %1$s</string>
+    <string name="adnauseam_setup_title">Dokonči nastavenie AdNauseam</string>
+    <string name="adnauseam_setup_message">Na uvítacej stránke AdNauseam zapni Hide Ads, Click Ads a Block Malware (na začiatku sú vypnuté) a zvoľ LET\'S GO.\n\nAdNauseam reklamy skrýva a na pozadí na ne kliká, takže časť reklám sa stále načíta. Na stránkach plných reklám otvor jeho menu v lište a zvoľ STRICT. Najsilnejšie blokovanie má uBlock Origin.</string>
+    <string name="memory_error_title">Táto stránka potrebuje viac pamäte, než má televízor</string>
+    <string name="memory_error_text">Dvakrát po sebe spadla. Zvyčajne za to môžu reklamy a vyskakovacie okná: v menu AdNauseam zvoľ pre túto stránku STRICT alebo použi uBlock Origin a skús to znova.</string>
+    <string name="memory_error_retry">Skúsiť znova</string>
+    <string name="load_error_title">Stránku sa nepodarilo načítať</string>
+    <string name="load_error_text">Chyba %1$s. Skontroluj adresu alebo pripojenie k sieti.</string>
+
     <string name="on">zapnuté</string>
     <string name="off">vypnuté</string>
     <string name="setting_desktop">Desktopové stránky: %1$s</string>

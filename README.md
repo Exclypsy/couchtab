@@ -40,8 +40,15 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
 - **Start page with bookmarks.** Every new tab shows bookmark tiles (with page screenshots) that
   you move between with the arrows. "+ Add bookmark" adds one by hand, the ★ button saves the
   current page, and holding OK on a tile edits, moves or deletes it.
-- **Tabs.** Tabs are restored on the next start and load only when you open them, which
-  saves memory on the TV. Links that open new windows become tabs; BACK closes them again.
+- **Tabs.** Tabs are restored on the next start and load only when you open them. Links that
+  open new windows on the same site become tabs; BACK closes them again.
+- **Pop-up blocker.** Windows that a page opens to *another* site (almost always ads on
+  streaming and download sites) are blocked; hold OK on a link to open it in a new tab anyway.
+  Can be turned off in Settings.
+- **Made for 2 GB TVs.** All sites share one content process, at most three pages stay
+  loaded (the others reload when you open them), background tabs are unloaded when Android runs
+  low on memory, and a page that runs out of memory twice in a row shows a notice instead of
+  reloading forever.
 - **Video.** Fullscreen video, DRM (Widevine) playback, remote media keys (play/pause,
   seek), and the screen saver is held off while video plays.
 - Web page dialogs (alerts, `<select>` pickers, logins) shown as TV dialogs, desktop/mobile
@@ -65,9 +72,14 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
 2. Under *Recommended*, press **Install** next to AdNauseam and confirm the permissions.
 3. AdNauseam opens its welcome page. All three switches start **off**: turn on *Hide Ads*,
    *Click Ads* and *Block Malware* with the pointer, then press **LET'S GO**.
+   couchtab reminds you of this right after the install.
 4. The AdNauseam icon appears in the toolbar; press it to open its menu (ads detected and
    clicked on the current page). Its full settings are under Extensions → AdNauseam →
    **Settings**.
+
+AdNauseam *hides* ads and clicks them in the background rather than blocking every request, so
+some ads still load. On sites full of ads, choose **STRICT** in its menu for that site, or use
+uBlock Origin instead (don't run both at once) for the strongest blocking.
 
 Any other signed Firefox extension works the same way ("Install from URL…" accepts an
 addons.mozilla.org link, an `.xpi` link or just the add-on name, e.g. `ublock-origin`).

@@ -29,6 +29,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DESKTOP, true)
         set(value) = sp.edit().putBoolean(KEY_DESKTOP, value).apply()
 
+    /** Block windows that pages open to other sites (almost always ads on a TV). */
+    var blockPopups: Boolean
+        get() = sp.getBoolean(KEY_BLOCK_POPUPS, true)
+        set(value) = sp.edit().putBoolean(KEY_BLOCK_POPUPS, value).apply()
+
     /** Cursor speed multiplier (1 = default). */
     var cursorSpeed: Float
         get() = sp.getFloat(KEY_CURSOR_SPEED, 1f)
@@ -94,6 +99,7 @@ class Prefs(context: Context) {
         private const val KEY_SEARCH = "search_engine"
         private const val KEY_DESKTOP = "desktop_mode"
         private const val KEY_CURSOR_SPEED = "cursor_speed"
+        private const val KEY_BLOCK_POPUPS = "block_popups"
         private const val KEY_TABS = "tabs"
         private const val KEY_TAB_INDEX = "tab_index"
         private const val KEY_BOOKMARKS = "bookmarks"

@@ -91,6 +91,17 @@
     <string name="ext_err_blocked">blocked by Mozilla</string>
     <string name="ext_err_cancelled">cancelled</string>
 
+    <!-- Pop-ups, memory, AdNauseam setup -->
+    <string name="popup_blocked">Pop-up blocked. To open a link in a new tab, hold OK on it.</string>
+    <string name="setting_block_popups">Block pop-ups: %1$s</string>
+    <string name="adnauseam_setup_title">Finish setting up AdNauseam</string>
+    <string name="adnauseam_setup_message">On the AdNauseam welcome page, switch on Hide Ads, Click Ads and Block Malware (they start off), then choose LET\'S GO.\n\nAdNauseam hides ads and clicks them in the background, so some ads still load. On sites full of ads open its menu in the toolbar and choose STRICT. For the strongest blocking use uBlock Origin instead.</string>
+    <string name="memory_error_title">This page needs more memory than the TV has</string>
+    <string name="memory_error_text">It stopped twice in a row. Pages full of ads and pop-ups are the usual cause: choose STRICT in the AdNauseam menu for this site, or use uBlock Origin, then try again.</string>
+    <string name="memory_error_retry">Try again</string>
+    <string name="load_error_title">This page could not be loaded</string>
+    <string name="load_error_text">Error %1$s. Check the address or the network connection.</string>
+
     <!-- Settings -->
     <string name="on">on</string>
     <string name="off">off</string>
