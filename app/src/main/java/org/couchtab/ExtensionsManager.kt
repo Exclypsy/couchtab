@@ -79,6 +79,15 @@ class ExtensionsManager(
             ): GeckoResult<AllowOrDeny> = host.confirmPermissions(extension, permissions, origins)
         })
 
+        // If extension processes crashed too often, Gecko stops starting them and every extension
+        // silently stops working. Turn them back on (only relevant when they run out of process).
+        controller.setExtensionProcessDelegate(object : WebExtensionController.ExtensionProcessDelegate {
+            override fun onDisabledProcessSpawning() {
+                Log.w(TAG, "Extension process spawning was disabled after crashes; re-enabling")
+                controller.enableExtensionProcessSpawning()
+            }
+        })
+
         controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
             override fun onInstalled(extension: WebExtension) = refresh()
             override fun onUninstalled(extension: WebExtension) {

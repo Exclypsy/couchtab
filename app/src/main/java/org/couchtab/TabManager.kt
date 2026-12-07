@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
+import android.util.Log
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -44,6 +45,9 @@ class Tab(var session: GeckoSession) {
 
     /** The page that was replaced by the "out of memory" notice, so it is what gets saved and retried. */
     var retryUrl: String? = null
+
+    /** Address last written to the saved-tabs list; avoids saving on every progress update. */
+    var savedUrl: String? = null
 
     val isStartPage: Boolean get() = Prefs.isStartPage(url)
 
@@ -97,6 +101,8 @@ class TabManager(
         val settings = GeckoSessionSettings.Builder()
             .userAgentMode(userAgentMode(desktop))
             .viewportMode(viewportMode(desktop))
+            // Background tabs stop playing media instead of decoding it unseen.
+            .suspendMediaWhenInactive(true)
             .build()
         return GeckoSession(settings)
     }
@@ -112,6 +118,7 @@ class TabManager(
 
     /** Opens [url] in a new tab that we create and load ourselves. */
     fun newTab(url: String, select: Boolean = true): Tab {
+        Log.i(TAG, "newTab $url select=$select")
         val session = createSession()
         val tab = addTab(session, url, select)
         session.open(runtime)
@@ -123,8 +130,10 @@ class TabManager(
      * Wraps a session that Gecko asked us for (window.open, an extension's tabs.create).
      * Gecko opens and loads such sessions itself, so we must not.
      */
-    fun adoptSession(session: GeckoSession, url: String?, select: Boolean): Tab =
-        addTab(session, url, select).also { it.closeOnBack = true }
+    fun adoptSession(session: GeckoSession, url: String?, select: Boolean): Tab {
+        Log.i(TAG, "adoptSession $url select=$select")
+        return addTab(session, url, select).also { it.closeOnBack = true }
+    }
 
     /** Restores a tab from the last run without loading it until it is first shown. */
     fun restoreTab(url: String): Tab {
@@ -149,6 +158,7 @@ class TabManager(
     }
 
     fun select(tab: Tab) {
+        Log.i(TAG, "select #${tabs.indexOf(tab)} ${tab.url} recover=${tab.needsRecovery}")
         val previous = current
         current = tab
         tab.lastUsed = SystemClock.elapsedRealtime()
@@ -181,6 +191,7 @@ class TabManager(
             .sortedByDescending { it.lastUsed }
             .drop(keep)
             .forEach { tab ->
+                Log.i(TAG, "unload #${tabs.indexOf(tab)} ${tab.url}")
                 tab.needsRecovery = true
                 runCatching { tab.session.close() }
             }
@@ -239,6 +250,7 @@ class TabManager(
     }
 
     private fun onProcessGone(tab: Tab) {
+        Log.w(TAG, "content process gone for #${tabs.indexOf(tab)} ${tab.url}")
         val now = SystemClock.elapsedRealtime()
         while (tab.processDeaths.isNotEmpty() && now - tab.processDeaths.first() > CRASH_WINDOW_MS) {
             tab.processDeaths.removeFirst()
@@ -341,6 +353,7 @@ class TabManager(
                 // Pop-ups to other sites are almost always ads on a TV: block them, which also
                 // keeps them from filling the memory with extra tabs.
                 if (prefs.blockPopups && !isAllowedNewWindow(tab.url, uri)) {
+                    Log.i(TAG, "pop-up blocked: $uri (opener ${tab.url})")
                     listener.onPopupBlocked(tab, uri)
                     return null
                 }
@@ -476,6 +489,8 @@ class TabManager(
         if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
 
     companion object {
+        private const val TAG = "couchtab"
+
         /** Pages kept loaded at once (the visible one included). */
         const val MAX_LOADED_TABS = 3
         private const val CRASH_WINDOW_MS = 60_000L

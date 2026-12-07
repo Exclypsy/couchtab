@@ -230,18 +230,36 @@ class MainActivity : Activity(),
         if (show) cursor.reveal()
     }
 
+    // Last values shown in the toolbar. Pages report progress and titles many times a second;
+    // touching views only when something changed keeps the UI thread free for the remote.
+    private var shownReloadIcon = 0
+    private var shownStarIcon = 0
+    private var shownAddress: String? = null
+
     private fun updateUi() {
         val tab = tabs.current ?: return
         backButton.alpha = if (tab.canGoBack) 1f else 0.35f
         forwardButton.alpha = if (tab.canGoForward) 1f else 0.35f
-        reloadButton.setImageResource(if (tab.loading) R.drawable.ic_close else R.drawable.ic_refresh)
-        urlButton.text = if (tab.isStartPage) getString(R.string.address_hint) else tab.url
-        bookmarkButton.setImageResource(
-            if (!tab.isStartPage && prefs.isBookmarked(tab.url)) R.drawable.ic_star else R.drawable.ic_star_border,
-        )
-        tabsButton.text = tabs.tabs.size.toString()
-        progress.visibility = if (tab.loading && !tab.fullScreen) View.VISIBLE else View.GONE
-        progress.progress = tab.progress
+        val reloadIcon = if (tab.loading) R.drawable.ic_close else R.drawable.ic_refresh
+        if (reloadIcon != shownReloadIcon) {
+            shownReloadIcon = reloadIcon
+            reloadButton.setImageResource(reloadIcon)
+        }
+        val address = if (tab.isStartPage) getString(R.string.address_hint) else tab.url
+        if (address != shownAddress) {
+            shownAddress = address
+            urlButton.text = address
+        }
+        val starIcon = if (!tab.isStartPage && prefs.isBookmarked(tab.url)) R.drawable.ic_star else R.drawable.ic_star_border
+        if (starIcon != shownStarIcon) {
+            shownStarIcon = starIcon
+            bookmarkButton.setImageResource(starIcon)
+        }
+        val count = tabs.tabs.size.toString()
+        if (tabsButton.text != count) tabsButton.text = count
+        val progressVisibility = if (tab.loading && !tab.fullScreen) View.VISIBLE else View.GONE
+        if (progress.visibility != progressVisibility) progress.visibility = progressVisibility
+        if (progress.progress != tab.progress) progress.progress = tab.progress
         updateStartPage(tab)
         updateKeepScreenOn()
     }
@@ -447,7 +465,10 @@ class MainActivity : Activity(),
     }
 
     override fun onTabUpdated(tab: Tab) {
-        scheduleSaveTabs()
+        if (tab.url != tab.savedUrl) {
+            tab.savedUrl = tab.url
+            scheduleSaveTabs()
+        }
         if (tab !== tabs.current) return
         updateUi()
         // Give bookmarks without a thumbnail a screenshot once their page has loaded.
@@ -645,6 +666,7 @@ class MainActivity : Activity(),
     }
 
     override fun openPopup(extension: WebExtension, action: WebExtension.Action, toggle: Boolean): GeckoResult<GeckoSession>? {
+        android.util.Log.i("couchtab", "openPopup ${extension.id} toggle=$toggle")
         if (toggle && popupSession != null && popupExtensionId == extension.id) {
             closePopup()
             return null
@@ -664,6 +686,8 @@ class MainActivity : Activity(),
             }
         })
         session.open(runtime)
+        // Dark instead of a white panel until the extension's popup has painted.
+        popupView.coverUntilFirstPaint(getColor(R.color.background))
         popupView.setSession(session)
         popupSession = session
         popupExtensionId = extension.id
@@ -673,7 +697,7 @@ class MainActivity : Activity(),
         popupPanel.post {
             // Put the pointer into the popup so it can be used right away.
             val panel = IntArray(2).also { popupPanel.getLocationOnScreen(it) }
-            val origin = IntArray(2).also { cursor.getLocationOnScreen(it) }
+            val origin = IntArray(2).also { cursor.areaLocationOnScreen(it) }
             cursor.moveTo(
                 panel[0] - origin[0] + popupPanel.width / 2f,
                 panel[1] - origin[1] + popupPanel.height / 3f,
@@ -694,6 +718,7 @@ class MainActivity : Activity(),
     }
 
     override fun openExtensionTab(extension: WebExtension, url: String?, active: Boolean): GeckoResult<GeckoSession> {
+        android.util.Log.i("couchtab", "openExtensionTab ${extension.id} $url active=$active")
         val session = tabs.createSession()
         tabs.adoptSession(session, url, select = active)
         if (active) closePopup()
@@ -953,6 +978,16 @@ class MainActivity : Activity(),
         get() = (cursorMode || popupPanel.visibility == View.VISIBLE) &&
             !toolbarVisible && startPage.visibility != View.VISIBLE
 
+    /**
+     * Some TVs (TCL) let their keyboard service swallow MENU before the app sees it, because a
+     * text input connection is always open for the web page. The root view hands MENU to us first.
+     */
+    fun onKeyPreIme(event: KeyEvent): Boolean {
+        if (event.keyCode !in MENU_KEYS) return false
+        if (event.action == KeyEvent.ACTION_UP) toggleToolbar()
+        return true
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
@@ -1024,7 +1059,7 @@ class MainActivity : Activity(),
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount == 0) {
                     backLongPressed = false
-                } else if (!backLongPressed && event.eventTime - event.downTime > LONG_PRESS_MS) {
+                } else if (!backLongPressed && (event.isLongPress || event.eventTime - event.downTime > LONG_PRESS_MS)) {
                     backLongPressed = true // hold BACK = show/hide the toolbar
                     toggleToolbar()
                 }
@@ -1081,7 +1116,7 @@ class MainActivity : Activity(),
 
     /** The GeckoView under the pointer and the pointer position in its coordinates. */
     private fun targetUnderCursor(): Triple<GeckoView, Float, Float>? {
-        val origin = IntArray(2).also { cursor.getLocationOnScreen(it) }
+        val origin = IntArray(2).also { cursor.areaLocationOnScreen(it) }
         val screenX = cursor.cursorX + origin[0]
         val screenY = cursor.cursorY + origin[1]
         val candidates = listOfNotNull(popupView.takeIf { popupPanel.visibility == View.VISIBLE }, geckoView)
@@ -1110,7 +1145,7 @@ class MainActivity : Activity(),
         } else {
             view = touchTarget ?: return
             val loc = IntArray(2).also { view.getLocationOnScreen(it) }
-            val origin = IntArray(2).also { cursor.getLocationOnScreen(it) }
+            val origin = IntArray(2).also { cursor.areaLocationOnScreen(it) }
             x = cursor.cursorX + origin[0] - loc[0]
             y = cursor.cursorY + origin[1] - loc[1]
         }
@@ -1125,10 +1160,21 @@ class MainActivity : Activity(),
             sendTouch(MotionEvent.ACTION_MOVE) // OK held + arrows = drag
             return
         }
+        // Every hover makes the page re-check :hover styles; on heavy pages that is costly,
+        // so send few while moving and one more where the pointer stops.
         val now = SystemClock.uptimeMillis()
         if (now - lastHoverTime < HOVER_INTERVAL_MS) return
         lastHoverTime = now
+        sendHover()
+    }
+
+    override fun onCursorRest(x: Float, y: Float) {
+        if (touchTarget == null) sendHover()
+    }
+
+    private fun sendHover() {
         val (view, lx, ly) = targetUnderCursor() ?: return
+        val now = SystemClock.uptimeMillis()
         val event = obtainEvent(now, now, MotionEvent.ACTION_HOVER_MOVE, lx, ly, InputDevice.SOURCE_MOUSE, MotionEvent.TOOL_TYPE_MOUSE)
         view.panZoomController.onMotionEvent(event)
         event.recycle()
@@ -1209,7 +1255,7 @@ class MainActivity : Activity(),
     private companion object {
         const val LONG_PRESS_MS = 600L
         const val EXIT_WINDOW_MS = 2500L
-        const val HOVER_INTERVAL_MS = 50L
+        const val HOVER_INTERVAL_MS = 150L
 
         val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BOOKMARK, KeyEvent.KEYCODE_GUIDE,

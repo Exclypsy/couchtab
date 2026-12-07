@@ -13,6 +13,10 @@ import kotlin.math.min
  *
  * Holding an arrow accelerates the pointer; pushing against a screen edge asks the host to
  * scroll the page instead. The view never takes focus or touch input itself.
+ *
+ * The view is only as big as the pointer and moves by translation inside its parent, whose
+ * coordinates [cursorX]/[cursorY] use. A full-screen overlay would make Android blend the whole
+ * app window over the web page on every frame, which costs a weak TV chip a lot of CPU.
  */
 class CursorView @JvmOverloads constructor(
     context: Context,
@@ -20,11 +24,14 @@ class CursorView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     interface Callback {
-        /** The pointer moved to ([x], [y]) in this view's coordinates. */
+        /** The pointer moved to ([x], [y]) in the parent's coordinates. */
         fun onCursorMoved(x: Float, y: Float)
 
         /** The pointer is pushed past an edge: scroll the content by ([dx], [dy]) pixels. */
         fun onCursorEdge(dx: Float, dy: Float)
+
+        /** The pointer stopped moving at ([x], [y]). */
+        fun onCursorRest(x: Float, y: Float)
     }
 
     var callback: Callback? = null
@@ -78,6 +85,7 @@ class CursorView @JvmOverloads constructor(
             if (dirX == 0 && dirY == 0) {
                 running = false
                 scheduleFade()
+                callback?.onCursorRest(cursorX, cursorY)
                 return
             }
             step()
@@ -92,24 +100,40 @@ class CursorView @JvmOverloads constructor(
         isClickable = false
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
+    /** Size of the area the pointer moves in (the parent view). */
+    private val areaWidth: Int get() = (parent as? View)?.width ?: 0
+    private val areaHeight: Int get() = (parent as? View)?.height ?: 0
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (areaWidth <= 0) return
         if (cursorX < 0 || cursorY < 0) {
-            cursorX = w / 2f
-            cursorY = h / 2f
+            cursorX = areaWidth / 2f
+            cursorY = areaHeight / 2f
         } else {
-            cursorX = cursorX.coerceIn(0f, (w - 1).toFloat())
-            cursorY = cursorY.coerceIn(0f, (h - 1).toFloat())
+            cursorX = cursorX.coerceIn(0f, (areaWidth - 1).toFloat())
+            cursorY = cursorY.coerceIn(0f, (areaHeight - 1).toFloat())
         }
+        updatePosition()
+    }
+
+    /** Screen position of the area's top-left corner; add [cursorX]/[cursorY] for the pointer. */
+    fun areaLocationOnScreen(out: IntArray) {
+        (parent as? View)?.getLocationOnScreen(out) ?: getLocationOnScreen(out)
+    }
+
+    private fun updatePosition() {
+        translationX = cursorX - width / 2f
+        translationY = cursorY - height / 2f
     }
 
     val atTop: Boolean get() = cursorY <= 1f
 
     fun moveTo(x: Float, y: Float) {
-        cursorX = x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
-        cursorY = y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
+        cursorX = x.coerceIn(0f, (areaWidth - 1).coerceAtLeast(0).toFloat())
+        cursorY = y.coerceIn(0f, (areaHeight - 1).coerceAtLeast(0).toFloat())
+        updatePosition()
         reveal()
-        invalidate()
     }
 
     /** An arrow key went down (dx/dy in -1..1). Repeated key-down events are ignored. */
@@ -165,8 +189,8 @@ class CursorView @JvmOverloads constructor(
         val dist = speed * dt
         val scrollSpeed = (MIN_SCROLL_DP + (MAX_SCROLL_DP - MIN_SCROLL_DP) * eased) * speedFactor * density
 
-        val maxX = (width - 1).coerceAtLeast(0).toFloat()
-        val maxY = (height - 1).coerceAtLeast(0).toFloat()
+        val maxX = (areaWidth - 1).coerceAtLeast(0).toFloat()
+        val maxY = (areaHeight - 1).coerceAtLeast(0).toFloat()
         var nx = cursorX + dirX * dist
         var ny = cursorY + dirY * dist
         var overX = 0f
@@ -178,7 +202,7 @@ class CursorView @JvmOverloads constructor(
         cursorX = nx
         cursorY = ny
         if (moved) {
-            invalidate()
+            updatePosition() // a translation change: no redraw needed
             callback?.onCursorMoved(cursorX, cursorY)
         }
         if (overX != 0f || overY != 0f) {
@@ -190,12 +214,13 @@ class CursorView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (cursorX < 0) return
+        val cx = width / 2f
+        val cy = height / 2f
         val r = if (clickPressed) radius * 0.8f else radius
-        canvas.drawCircle(cursorX, cursorY, r, shadowPaint)
-        if (clickPressed) canvas.drawCircle(cursorX, cursorY, r, fillPaint)
-        canvas.drawCircle(cursorX, cursorY, r, ringPaint)
-        canvas.drawCircle(cursorX, cursorY, min(3.5f * density, r / 2.5f), dotPaint)
+        canvas.drawCircle(cx, cy, r, shadowPaint)
+        if (clickPressed) canvas.drawCircle(cx, cy, r, fillPaint)
+        canvas.drawCircle(cx, cy, r, ringPaint)
+        canvas.drawCircle(cx, cy, min(3.5f * density, r / 2.5f), dotPaint)
     }
 
     override fun onDetachedFromWindow() {

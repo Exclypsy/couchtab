@@ -47,25 +47,40 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_TAB_INDEX, 0)
         set(value) = sp.edit().putInt(KEY_TAB_INDEX, value).apply()
 
+    /** Parsed once and kept in memory: the toolbar asks "is this page bookmarked?" very often. */
+    private var bookmarkCache: List<Bookmark>? = null
+    private var bookmarkUrls: Set<String> = emptySet()
+
     var bookmarks: List<Bookmark>
-        get() {
-            if (!sp.contains(KEY_BOOKMARKS)) return DEFAULT_BOOKMARKS
-            val arr = readArray(KEY_BOOKMARKS)
-            return (0 until arr.length()).map {
-                val o = arr.getJSONObject(it)
-                Bookmark(o.optString("title"), o.optString("url"))
-            }
-        }
+        get() = bookmarkCache ?: loadBookmarks().also { cacheBookmarks(it) }
         set(value) {
+            cacheBookmarks(value)
             val arr = JSONArray()
             value.forEach { arr.put(JSONObject().put("title", it.title).put("url", it.url)) }
             sp.edit().putString(KEY_BOOKMARKS, arr.toString()).apply()
         }
 
+    private fun loadBookmarks(): List<Bookmark> {
+        if (!sp.contains(KEY_BOOKMARKS)) return DEFAULT_BOOKMARKS
+        val arr = readArray(KEY_BOOKMARKS)
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            Bookmark(o.optString("title"), o.optString("url"))
+        }
+    }
+
+    private fun cacheBookmarks(list: List<Bookmark>) {
+        bookmarkCache = list
+        bookmarkUrls = list.mapTo(HashSet()) { it.url }
+    }
+
     private fun readArray(key: String): JSONArray =
         runCatching { JSONArray(sp.getString(key, "[]")) }.getOrElse { JSONArray() }
 
-    fun isBookmarked(url: String) = bookmarks.any { it.url == url }
+    fun isBookmarked(url: String): Boolean {
+        bookmarks // loads the cache on first use
+        return url in bookmarkUrls
+    }
 
     fun addBookmark(bookmark: Bookmark) {
         bookmarks = bookmarks.filterNot { it.url == bookmark.url } + bookmark

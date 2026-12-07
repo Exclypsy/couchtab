@@ -45,10 +45,12 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
 - **Pop-up blocker.** Windows that a page opens to *another* site (almost always ads on
   streaming and download sites) are blocked; hold OK on a link to open it in a new tab anyway.
   Can be turned off in Settings.
-- **Made for 2 GB TVs.** All sites share one content process, at most three pages stay
-  loaded (the others reload when you open them), background tabs are unloaded when Android runs
-  low on memory, and a page that runs out of memory twice in a row shows a notice instead of
-  reloading forever.
+- **Made for 2 GB TVs.** All sites share one content process, there is no separate GPU or
+  spare process, page animations run at 30 fps on TVs with 3 GB of RAM or less, at most three
+  pages stay loaded (the others reload when you open them), background tabs are unloaded when
+  Android runs low on memory, and a page that runs out of memory twice in a row shows a notice
+  instead of reloading forever. Gecko settings live in
+  [`CouchtabApp.kt`](app/src/main/java/org/couchtab/CouchtabApp.kt).
 - **Video.** Fullscreen video, DRM (Widevine) playback, remote media keys (play/pause,
   seek), and the screen saver is held off while video plays.
 - Web page dialogs (alerts, `<select>` pickers, logins) shown as TV dialogs, desktop/mobile
@@ -62,7 +64,7 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
 | Arrows | Move the pointer (hold to speed up). At a screen edge: scroll |
 | OK | Click. Hold = long-press (link menu) or drag while moving |
 | BACK | Close popup / leave fullscreen / hide the toolbar / go back. Press twice on the first page to exit |
-| Hold BACK, MENU, or UP at the top of a page | Show or hide the toolbar |
+| Hold BACK, MENU, or UP at the top of a page | Show or hide the toolbar (MENU works on TCL too) |
 | CH+ / CH− (PAGE UP / DOWN) | Scroll by a screen |
 | Play/Pause, FF, REW | Control the playing video |
 
