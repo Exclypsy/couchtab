@@ -456,6 +456,7 @@ class MainActivity : Activity(),
         if (geckoView.session !== tab.session) {
             geckoView.releaseSession()
             geckoView.setSession(tab.session)
+            redrawWindowSoon()
         }
         if (!tab.isStartPage) {
             startPage.visibility = View.GONE
@@ -488,14 +489,36 @@ class MainActivity : Activity(),
     }
 
     override fun onFullScreen(tab: Tab, fullScreen: Boolean) {
+        android.util.Log.i("couchtab", "onFullScreen $fullScreen")
         if (tab !== tabs.current) return
-        if (fullScreen) {
-            hideToolbar()
-            hideSystemBars()
-        } else {
-            showSystemBars()
+        if (fullScreen) hideToolbar()
+        // A TV has no system bars and the app is already full screen. Toggling them anyway makes
+        // the window re-layout, which forces Gecko to rebuild its rendering surface (seconds on a
+        // weak TV chip) every time a video enters or leaves full screen.
+        if (!isTv) {
+            if (fullScreen) hideSystemBars() else showSystemBars()
         }
         updateUi()
+        redrawWindowSoon()
+    }
+
+    /**
+     * Android applies a new position/size of the web page's surface only together with the next
+     * frame of this window. When nothing in our own views changes (toolbar hidden, pointer faded),
+     * no frame comes and the screen stays frozen for seconds, e.g. after leaving full-screen video.
+     * Drawing a few frames right away lets the change through.
+     */
+    private fun redrawWindowSoon() {
+        val root = window.decorView
+        root.invalidate()
+        root.postOnAnimation { root.invalidate() }
+        root.postDelayed({ root.invalidate() }, 120)
+        root.postDelayed({ root.invalidate() }, 400)
+    }
+
+    private val isTv: Boolean by lazy {
+        (getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     }
 
     override fun onContextMenu(tab: Tab, element: ContextElement) {
@@ -1079,7 +1102,10 @@ class MainActivity : Activity(),
         val tab = tabs.current
         when {
             popupPanel.visibility == View.VISIBLE -> closePopup()
-            tab?.fullScreen == true -> tab.session.exitFullScreen()
+            tab?.fullScreen == true -> {
+                android.util.Log.i("couchtab", "BACK: exitFullScreen")
+                tab.session.exitFullScreen()
+            }
             toolbarVisible && startPage.visibility != View.VISIBLE -> hideToolbar()
             tab?.canGoBack == true -> tab.session.goBack()
             tab != null && tab.closeOnBack && tabs.tabs.size > 1 -> tabs.close(tab)

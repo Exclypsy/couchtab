@@ -45,12 +45,12 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
 - **Pop-up blocker.** Windows that a page opens to *another* site (almost always ads on
   streaming and download sites) are blocked; hold OK on a link to open it in a new tab anyway.
   Can be turned off in Settings.
-- **Made for 2 GB TVs.** All sites share one content process, there is no separate GPU or
-  spare process, page animations run at 30 fps on TVs with 3 GB of RAM or less, at most three
-  pages stay loaded (the others reload when you open them), background tabs are unloaded when
-  Android runs low on memory, and a page that runs out of memory twice in a row shows a notice
-  instead of reloading forever. Gecko settings live in
-  [`CouchtabApp.kt`](app/src/main/java/org/couchtab/CouchtabApp.kt).
+- **Made for 2 GB TVs.** All sites share one content process, no spare process is kept warm,
+  caches are smaller, at most three pages stay loaded (the others reload when you open them),
+  background tabs are unloaded when Android runs low on memory, and a page that runs out of
+  memory twice in a row shows a notice instead of reloading forever. Gecko settings live in
+  [`CouchtabApp.kt`](app/src/main/java/org/couchtab/CouchtabApp.kt), with notes on what was
+  measured on a TCL TV (Gecko's GPU process and full 60 fps are kept for smooth video).
 - **Video.** Fullscreen video, DRM (Widevine) playback, remote media keys (play/pause,
   seek), and the screen saver is held off while video plays.
 - Web page dialogs (alerts, `<select>` pickers, logins) shown as TV dialogs, desktop/mobile

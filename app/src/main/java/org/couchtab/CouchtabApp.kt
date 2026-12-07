@@ -1,6 +1,5 @@
 package org.couchtab
 
-import android.app.ActivityManager
 import android.app.Application
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -42,12 +41,9 @@ class CouchtabApp : Application() {
      * because its path is passed explicitly (works in release builds too).
      */
     private fun writeGeckoConfig(): File {
+        // Measured on a TCL Smart TV Pro: capping Gecko at 30 fps or turning off its GPU process
+        // makes 60 fps video drop most of its frames, so neither is done here.
         val prefs = LinkedHashMap(GECKO_PREFS)
-        if (totalRamBytes() <= LOW_RAM_BYTES) {
-            // Page animations and scrolling at 30 instead of 60 frames per second: halves the
-            // rendering work on weak TV chips. Video playback keeps its own frame rate.
-            prefs["layout.frame_rate"] = "30"
-        }
         val yaml = buildString {
             appendLine("prefs:")
             prefs.forEach { (name, value) -> appendLine("  $name: $value") }
@@ -57,23 +53,13 @@ class CouchtabApp : Application() {
         return file
     }
 
-    private fun totalRamBytes(): Long {
-        val info = ActivityManager.MemoryInfo()
-        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        return info.totalMem
-    }
-
     private companion object {
-        const val LOW_RAM_BYTES = 3L * 1024 * 1024 * 1024
-
         val GECKO_PREFS = linkedMapOf(
             // Don't give each site its own process (0 = isolate nothing).
             "fission.webContentIsolationStrategy" to "0",
             // No spare content process kept warm in the background.
             "dom.ipc.processPrelaunch.enabled" to "false",
             "dom.ipc.processCount" to "1",
-            // Compositing in the main process instead of a separate GPU process.
-            "layers.gpu-process.enabled" to "false",
             // Don't keep previous pages alive in memory for an instant BACK.
             "browser.sessionhistory.max_total_viewers" to "0",
             // Smaller in-memory caches (KB).
