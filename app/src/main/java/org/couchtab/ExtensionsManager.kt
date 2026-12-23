@@ -1,6 +1,8 @@
 package org.couchtab
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -79,12 +81,14 @@ class ExtensionsManager(
             ): GeckoResult<AllowOrDeny> = host.confirmPermissions(extension, permissions, origins)
         })
 
-        // If extension processes crashed too often, Gecko stops starting them and every extension
-        // silently stops working. Turn them back on (only relevant when they run out of process).
+        // Gecko stops starting the extension process after repeated crashes, on a TV because it ran
+        // out of memory. Restarting it at once would only repeat that until Android kills the whole
+        // app, so pages load without extensions for a minute (the engine's own blocking stays on).
         controller.setExtensionProcessDelegate(object : WebExtensionController.ExtensionProcessDelegate {
             override fun onDisabledProcessSpawning() {
-                Log.w(TAG, "Extension process spawning was disabled after crashes; re-enabling")
-                controller.enableExtensionProcessSpawning()
+                Log.w(TAG, "Extension process crashed repeatedly; retrying in $PROCESS_RETRY_MS ms")
+                host.showMessage(context.getString(R.string.ext_paused))
+                Handler(Looper.getMainLooper()).postDelayed({ controller.enableExtensionProcessSpawning() }, PROCESS_RETRY_MS)
             }
         })
 
@@ -193,6 +197,7 @@ class ExtensionsManager(
 
     companion object {
         private const val TAG = "CouchtabExtensions"
+        private const val PROCESS_RETRY_MS = 60_000L
 
         val RECOMMENDED = listOf(
             RecommendedExtension(

@@ -74,6 +74,7 @@
     <string name="ext_downloading">Sťahujem rozšírenie…</string>
     <string name="ext_installed">%1$s je nainštalované</string>
     <string name="ext_failed">Chyba: %1$s</string>
+    <string name="ext_paused">Rozšírenia sa na minútu pozastavili, televízoru došla pamäť</string>
     <string name="ext_up_to_date">Už je aktuálne</string>
     <string name="ext_updated">Aktualizované na %1$s</string>
     <string name="ext_install_failed">Inštalácia zlyhala: %1$s</string>

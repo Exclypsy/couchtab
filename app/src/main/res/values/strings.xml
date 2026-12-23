@@ -81,6 +81,7 @@
     <string name="ext_downloading">Downloading extension…</string>
     <string name="ext_installed">%1$s installed</string>
     <string name="ext_failed">Failed: %1$s</string>
+    <string name="ext_paused">Extensions paused for a minute: the TV ran out of memory</string>
     <string name="ext_up_to_date">Already up to date</string>
     <string name="ext_updated">Updated to %1$s</string>
     <string name="ext_install_failed">Install failed: %1$s</string>

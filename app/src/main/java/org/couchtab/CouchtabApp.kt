@@ -119,6 +119,19 @@ class CouchtabApp : Application() {
             // No link prefetching (downloads whole pages the user may never open). DNS prefetch and
             // the network predictor stay on: they make pages start loading noticeably sooner.
             "network.prefetch-next" to "false",
+            // AdNauseam rebuilds 500,000 filters when its lists update. With Gecko's desktop defaults
+            // its process then holds about 1 GB, mostly garbage, and Android kills it or the app.
+            // Collect once the heap has grown by 20 % instead of 50-200 %.
+            "javascript.options.mem.gc_high_frequency_small_heap_growth" to "150",
+            "javascript.options.mem.gc_high_frequency_large_heap_growth" to "120",
+            "javascript.options.mem.gc_low_frequency_heap_growth" to "120",
+            "javascript.options.mem.gc_malloc_threshold_base_mb" to "16",
+            "javascript.options.mem.gc_allocation_threshold_mb" to "10",
+            "javascript.options.mem.nursery.max_kb" to "8192",
+            // Two kills of the extension process within two minutes mean the TV is out of memory:
+            // stop restarting it for a while (see ExtensionsManager) before the whole app is killed.
+            "extensions.webextensions.crash.threshold" to "1",
+            "extensions.webextensions.crash.timeframe" to "120000",
         )
     }
 }
