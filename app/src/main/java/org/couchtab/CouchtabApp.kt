@@ -83,7 +83,7 @@ class CouchtabApp : Application() {
         return file
     }
 
-    private companion object {
+    companion object {
         /**
          * Ads, analytics, cryptominers, fingerprinters and email trackers are not loaded at all;
          * social trackers only lose their cookies. "Tracking content" (CONTENT) and social widgets
@@ -98,7 +98,7 @@ class CouchtabApp : Application() {
                 ContentBlocking.AntiTracking.STP or
                 ContentBlocking.AntiTracking.EMAIL
 
-        val GECKO_PREFS = linkedMapOf(
+        private val GECKO_PREFS = linkedMapOf(
             // Don't give each site its own process (0 = isolate nothing).
             "fission.webContentIsolationStrategy" to "0",
             // No spare content process kept warm in the background.

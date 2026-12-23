@@ -128,7 +128,7 @@ class MainActivity : Activity(),
 
         prompts = PromptHandler(this)
         tabs = TabManager(this, runtime, prefs, this)
-        extensions = ExtensionsManager(this, runtime, this)
+        extensions = ExtensionsManager(this, runtime, prefs, this)
         tabSwitcher = TabSwitcher(this, tabs, this)
         extensions.start()
 
@@ -177,8 +177,7 @@ class MainActivity : Activity(),
      *  `am start -a android.intent.action.VIEW -d URL --ez couchtab.fast false`. */
     private fun applyDebugExtras(intent: Intent) {
         if (intent.hasExtra("couchtab.fast")) {
-            prefs.fastBlocking = intent.getBooleanExtra("couchtab.fast", true)
-            tabs.applyFastBlocking()
+            setFastBlocking(intent.getBooleanExtra("couchtab.fast", true))
         }
         if (intent.hasExtra("couchtab.desktop")) {
             prefs.desktopMode = intent.getBooleanExtra("couchtab.desktop", true)
@@ -563,6 +562,14 @@ class MainActivity : Activity(),
     }
 
     override fun onPageLoaded(tab: Tab) = scheduleThumbnail(tab, 4_000)
+
+    private fun setFastBlocking(on: Boolean) {
+        prefs.fastBlocking = on
+        extensions.applyHiddenHosts()
+        tabs.applyFastBlocking()
+    }
+
+    override fun onEngineBlocked(uri: String) = extensions.hideBlockedHost(uri)
 
     override fun onTabsChanged() {
         if (!::tabsButton.isInitialized) return // called while tabs are restored in onCreate
@@ -1000,8 +1007,7 @@ class MainActivity : Activity(),
             showSettingsDialog()
         }
         rows += getString(R.string.setting_fast_blocking, if (prefs.fastBlocking) on else off) to {
-            prefs.fastBlocking = !prefs.fastBlocking
-            tabs.applyFastBlocking()
+            setFastBlocking(!prefs.fastBlocking)
             showSettingsDialog()
         }
         rows += getString(R.string.setting_home, home) to { chooseHomePage() }

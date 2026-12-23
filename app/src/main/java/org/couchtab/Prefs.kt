@@ -30,8 +30,8 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putBoolean(KEY_DESKTOP, value).apply()
 
     /**
-     * Block known ad, tracker, cryptominer and fingerprinting domains inside the engine, before a
-     * page or extension even sees the request. Much faster on ad-heavy sites than letting ads
+     * Block known ad, tracker, cryptominer and fingerprinting domains inside the engine, before
+     * anything is downloaded. Much faster on ad-heavy sites than letting ads
      * load and hiding them afterwards.
      */
     var fastBlocking: Boolean
@@ -42,6 +42,11 @@ class Prefs(context: Context) {
     var blockingExceptions: Set<String>
         get() = sp.getStringSet(KEY_BLOCKING_EXCEPTIONS, null)?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet(KEY_BLOCKING_EXCEPTIONS, value.toSet()).apply()
+
+    /** Hosts that [fastBlocking] has stopped before; they are hidden from extensions (ExtensionsManager). */
+    var engineBlockedHosts: Set<String>
+        get() = sp.getStringSet(KEY_ENGINE_BLOCKED_HOSTS, null)?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet(KEY_ENGINE_BLOCKED_HOSTS, value.toSet()).apply()
 
     /** Block windows that pages open to other sites (almost always ads on a TV). */
     var blockPopups: Boolean
@@ -131,6 +136,7 @@ class Prefs(context: Context) {
         private const val KEY_BLOCK_POPUPS = "block_popups"
         private const val KEY_FAST_BLOCKING = "fast_blocking"
         private const val KEY_BLOCKING_EXCEPTIONS = "blocking_exceptions"
+        private const val KEY_ENGINE_BLOCKED_HOSTS = "engine_blocked_hosts"
         private const val KEY_TABS = "tabs"
         private const val KEY_TAB_INDEX = "tab_index"
         private const val KEY_BOOKMARKS = "bookmarks"

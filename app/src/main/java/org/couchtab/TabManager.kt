@@ -93,6 +93,9 @@ class TabManager(
         /** The page showed its first content. */
         fun onFirstPaint(tab: Tab)
 
+        /** The engine's own blocking stopped a request to [uri]. */
+        fun onEngineBlocked(uri: String)
+
         /** The page finished loading. */
         fun onPageLoaded(tab: Tab)
         val promptDelegate: GeckoSession.PromptDelegate
@@ -495,6 +498,9 @@ class TabManager(
         session.setContentBlockingDelegate(object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
                 tab.blockedCount++
+                if (event.isBlocking && event.antiTrackingCategory and CouchtabApp.BLOCKED_CATEGORIES != 0) {
+                    listener.onEngineBlocked(event.uri)
+                }
                 if (BuildConfig.DEBUG && tab.blockedCount <= 60) {
                     Log.i(TAG, "blocked at=${event.antiTrackingCategory} sb=${event.safeBrowsingCategory} " +
                         "cookie=${event.cookieBehaviorCategory} block=${event.isBlocking} ${event.uri}")

@@ -95,8 +95,11 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
    **Settings**.
 
 AdNauseam *hides* ads and clicks them in the background rather than blocking every request, so
-some ads still load. On sites full of ads, choose **STRICT** in its menu for that site, or use
-uBlock Origin instead (don't run both at once) for the strongest blocking.
+some ads still load. It also searches all of its filter lists for every ad request, which holds up
+the rest of the page. couchtab spares it the hosts that the engine blocks itself, but on slow sites
+full of ads choose **STRICT** in its menu for that site: ads are then really blocked (and not
+clicked), and in our tests the pages had about half the work to do. uBlock Origin (don't run both
+at once) blocks everything the same way on all sites.
 
 Any other signed Firefox extension works the same way ("Install from URL…" accepts an
 addons.mozilla.org link, an `.xpi` link or just the add-on name, e.g. `ublock-origin`).

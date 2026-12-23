@@ -1,10 +1,13 @@
 package org.couchtab
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
+import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -23,6 +26,7 @@ data class RecommendedExtension(val id: String, val name: String, val descriptio
 class ExtensionsManager(
     private val context: Context,
     private val runtime: GeckoRuntime,
+    private val prefs: Prefs,
     private val host: Host,
 ) {
 
@@ -104,6 +108,55 @@ class ExtensionsManager(
         })
 
         refresh()
+        applyHiddenHosts()
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val hiddenHosts = prefs.engineBlockedHosts.toMutableSet()
+    private val applyHidden = Runnable { applyHiddenHosts() }
+
+    /** Gecko's own list of domains that extensions may not touch (Mozilla's account and add-on sites). */
+    private var mozillaDomains: String? = null
+
+    /**
+     * Stops asking extensions about the host of [uri], which the engine has just blocked itself.
+     *
+     * Gecko asks extensions first, and AdNauseam answers for each ad request by searching the text
+     * of all its filter lists. Every other request waits meanwhile: on ad-heavy pages that added up
+     * to several seconds per page load, for requests the engine then blocked anyway.
+     */
+    fun hideBlockedHost(uri: String) {
+        val name = Uri.parse(uri).host?.lowercase() ?: return
+        // shortcut: no eviction, networks with random subdomains could fill the list; add it if that is ever seen.
+        if (name in hiddenHosts || hiddenHosts.size >= MAX_HIDDEN_HOSTS) return
+        if (SELF_ADVERTISERS.any { name == it || name.endsWith(".$it") }) return
+        hiddenHosts += name
+        prefs.engineBlockedHosts = hiddenHosts
+        handler.removeCallbacks(applyHidden)
+        handler.postDelayed(applyHidden, 1000) // a page brings many new hosts at once
+    }
+
+    /**
+     * Hands the hidden hosts to Gecko; none while the engine's blocking is off.
+     * shortcut: sites with a blocking exception share this list, so extensions do not see these ad
+     * hosts there either; make it follow the open site if that matters.
+     */
+    @OptIn(ExperimentalGeckoViewApi::class)
+    fun applyHiddenHosts() {
+        val mozilla = mozillaDomains
+        if (mozilla == null) {
+            GeckoPreferenceController.getGeckoPref(RESTRICTED_DOMAINS_PREF).accept({ pref ->
+                mozillaDomains = pref?.defaultValue as? String ?: return@accept
+                applyHiddenHosts()
+            }, { Log.w(TAG, "Could not read $RESTRICTED_DOMAINS_PREF", it) })
+            return
+        }
+        val hosts = if (prefs.fastBlocking) hiddenHosts else emptySet()
+        GeckoPreferenceController.setGeckoPref(
+            RESTRICTED_DOMAINS_PREF,
+            (listOf(mozilla) + hosts).joinToString(","),
+            GeckoPreferenceController.PREF_BRANCH_DEFAULT,
+        ).accept({ Log.i(TAG, "${hosts.size} blocked hosts hidden from extensions") }, { Log.w(TAG, "Could not hide hosts", it) })
     }
 
     fun refresh() {
@@ -198,6 +251,19 @@ class ExtensionsManager(
     companion object {
         private const val TAG = "CouchtabExtensions"
         private const val PROCESS_RETRY_MS = 60_000L
+        private const val RESTRICTED_DOMAINS_PREF = "extensions.webextensions.restrictedDomains"
+        private const val MAX_HIDDEN_HOSTS = 400
+
+        /**
+         * Ad and tracking domains of companies with popular sites of their own. The engine lets them
+         * through on those sites (Google's ads on YouTube), where the extension has to filter them.
+         */
+        private val SELF_ADVERTISERS = listOf(
+            "google.com", "doubleclick.net", "googleadservices.com", "googlesyndication.com",
+            "googletagmanager.com", "googletagservices.com", "google-analytics.com", "youtube.com",
+            "facebook.com", "facebook.net", "amazon-adsystem.com", "bing.com", "yahoo.com",
+            "twitter.com", "ads-twitter.com", "tiktok.com", "yandex.ru", "seznam.cz", "imedia.cz",
+        )
 
         val RECOMMENDED = listOf(
             RecommendedExtension(
