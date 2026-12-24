@@ -18,6 +18,7 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate.ChoicePrompt
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.RepostConfirmPrompt
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
+import org.mozilla.geckoview.StorageController
 
 /**
  * Shows web page dialogs (alert/confirm/prompt, <select> pickers, HTTP auth) as TV dialogs
@@ -181,14 +182,26 @@ class PromptHandler(private val activity: Activity) : PromptDelegate, Permission
     override fun onContentPermissionRequest(session: GeckoSession, perm: ContentPermission): GeckoResult<Int> {
         val allow = when (perm.permission) {
             PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
-            PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
             PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS, // DRM video (Widevine)
             PermissionDelegate.PERMISSION_PERSISTENT_STORAGE,
             PermissionDelegate.PERMISSION_STORAGE_ACCESS,
             -> true
+            // Muted videos that start on their own are trailers and ads behind the page. One took
+            // 150 MB and most of the CPU. Once the user has pressed OK on a page they may play.
+            PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> !(activity.application as CouchtabApp).lowRam
             else -> false
         }
         return GeckoResult.fromValue(if (allow) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY)
+    }
+
+    /** Gecko remembers the answers per site, and versions up to 0.1.8 let muted videos start everywhere. */
+    fun denyStoredMutedAutoplay(storage: StorageController) {
+        storage.allPermissions.accept({ permissions ->
+            permissions.orEmpty()
+                .filter { it.permission == PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE }
+                .filter { it.value == ContentPermission.VALUE_ALLOW }
+                .forEach { storage.setPermission(it, ContentPermission.VALUE_DENY) }
+        }, { android.util.Log.w("couchtab", "Could not read stored permissions", it) })
     }
 
     override fun onAndroidPermissionsRequest(

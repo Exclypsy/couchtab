@@ -1,5 +1,6 @@
 package org.couchtab
 
+import android.app.ActivityManager
 import android.app.Application
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
@@ -9,6 +10,13 @@ import java.io.File
 class CouchtabApp : Application() {
 
     val prefs: Prefs by lazy { Prefs(this) }
+
+    /** Most TVs and streaming sticks: 1.5-2 GB of RAM, shared with the system and the graphics chip. */
+    val lowRam: Boolean by lazy {
+        val memory = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        memory.totalMem < 3L * 1024 * 1024 * 1024
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -109,6 +117,8 @@ class CouchtabApp : Application() {
             // Smaller in-memory caches (KB).
             "browser.cache.memory.capacity" to "16384",
             "image.mem.surfacecache.max_size_kb" to "65536",
+            // couchtab has no page translation; its language detector alone took 18 MB.
+            "browser.translations.enable" to "false",
             // Streaming video buffers ahead at most 50 MB of video and 10 MB of audio
             // (Gecko's default allows about twice that, too much next to the TV's own apps).
             "media.mediasource.eviction_threshold.video" to "52428800",

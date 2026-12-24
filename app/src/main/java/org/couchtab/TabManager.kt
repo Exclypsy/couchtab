@@ -109,6 +109,22 @@ class TabManager(
     var current: Tab? = null
         private set
 
+    /** False while the app is not on the screen. */
+    private var visible = true
+
+    /**
+     * The app left the screen or came back. While hidden, the current page and its media are
+     * paused, and if Android kills the page it is loaded again only when the app is shown.
+     */
+    fun setVisible(visible: Boolean) {
+        this.visible = visible
+        val tab = current ?: return
+        if (visible && tab.needsRecovery) return recover(tab)
+        if (!tab.session.isOpen) return
+        tab.session.setActive(visible)
+        runtime.webExtensionController.setTabActive(tab.session, visible)
+    }
+
     /** Installed extensions. Every session needs a tab delegate per extension (tabs.update / tabs.remove). */
     var extensions: List<WebExtension> = emptyList()
         set(value) {
@@ -309,7 +325,7 @@ class TabManager(
             tab.processDeaths.removeFirst()
         }
         tab.processDeaths.addLast(now)
-        if (current !== tab) {
+        if (current !== tab || !visible) {
             tab.needsRecovery = true
             return
         }

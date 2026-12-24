@@ -23,6 +23,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 import org.mozilla.geckoview.AllowOrDeny
 import org.couchtab.Ui.showFocused
 import org.mozilla.geckoview.GeckoResult
@@ -127,6 +128,7 @@ class MainActivity : Activity(),
         startPage.listener = this
 
         prompts = PromptHandler(this)
+        if (app.lowRam) prompts.denyStoredMutedAutoplay(runtime.storageController)
         tabs = TabManager(this, runtime, prefs, this)
         extensions = ExtensionsManager(this, runtime, prefs, this)
         tabSwitcher = TabSwitcher(this, tabs, this)
@@ -149,9 +151,23 @@ class MainActivity : Activity(),
         handleIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        tabs.setVisible(true)
+        memoryCheck.run()
+    }
+
     override fun onPause() {
         super.onPause()
         saveTabs()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        geckoView.removeCallbacks(memoryCheck)
+        tabs.setVisible(false)
+        tabs.unloadBackgroundTabs()
+        releaseEngineMemory()
     }
 
     override fun onDestroy() {
@@ -557,6 +573,8 @@ class MainActivity : Activity(),
     }
 
     override fun onFirstPaint(tab: Tab) {
+        // The previous page is gone now, but its images and textures are still in memory.
+        freeMemoryIfLow(minGapMs = 10_000)
         scheduleThumbnail(tab, 6_000)
         scheduleThumbnail(tab, 15_000)
     }
@@ -650,6 +668,40 @@ class MainActivity : Activity(),
         if (tab !== tabs.current || now - lastPopupToast < 4000) return
         lastPopupToast = now
         toast(getString(R.string.popup_blocked))
+    }
+
+    private val memoryCheck = object : Runnable {
+        override fun run() {
+            freeMemoryIfLow(minGapMs = 60_000)
+            geckoView.postDelayed(this, 5_000)
+        }
+    }
+
+    private var memoryReleasedAt = 0L
+
+    /**
+     * Frees memory before the TV starts swapping. Android warns too late for that, if at all, and
+     * GeckoView only reacts to the last warning. [minGapMs] keeps the engine from being asked over
+     * and over on a TV that never has more memory free.
+     */
+    private fun freeMemoryIfLow(minGapMs: Long) {
+        if (availableMemoryMb() > LOW_MEMORY_MB) return
+        tabs.unloadBackgroundTabs()
+        if (SystemClock.elapsedRealtime() - memoryReleasedAt >= minGapMs) releaseEngineMemory()
+    }
+
+    /** The kernel's own estimate: ActivityManager.MemoryInfo also counts shared memory in use as free. */
+    private fun availableMemoryMb(): Long = runCatching {
+        File("/proc/meminfo").useLines { lines ->
+            lines.first { it.startsWith("MemAvailable:") }.filter(Char::isDigit).toLong() / 1024
+        }
+    }.getOrDefault(Long.MAX_VALUE)
+
+    /** Makes all engine processes collect garbage and drop caches, unused images and textures. */
+    private fun releaseEngineMemory() {
+        android.util.Log.i("couchtab", "asking the engine to free memory, ${availableMemoryMb()} MB available")
+        memoryReleasedAt = SystemClock.elapsedRealtime()
+        application.onLowMemory() // GeckoView listens for this call from Android
     }
 
     @Suppress("DEPRECATION")
@@ -1415,6 +1467,9 @@ class MainActivity : Activity(),
         const val EXIT_WINDOW_MS = 2500L
         const val HOVER_INTERVAL_MS = 300L
         const val OK_RELEASE_GRACE_MS = 140L
+
+        /** The 2 GB test TV has about 700 MB available before couchtab starts and 180-290 MB with it. */
+        const val LOW_MEMORY_MB = 300L
 
         /** How long after opening a bookmark tile its page counts as that bookmark's page. */
         const val OPENED_BOOKMARK_WINDOW_MS = 40_000L

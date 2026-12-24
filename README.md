@@ -63,7 +63,10 @@ browsers) cannot run extensions, while GeckoView runs signed extensions from
 - **Made for 2 GB TVs.** All sites share one content process, no spare process is kept warm,
   caches and video buffers are smaller, at most two pages stay loaded (the others reload when you open them),
   background tabs are unloaded when Android runs low on memory, and a page that runs out of
-  memory twice in a row shows a notice instead of reloading forever. Gecko settings live in
+  memory twice in a row shows a notice instead of reloading forever. Below 300 MB of free memory,
+  and whenever you leave the app, couchtab asks the engine to give back what it can. On devices
+  with less than 3 GB of RAM, muted videos (trailers and ads behind a page) wait until you press
+  OK on the page; videos with sound still start on their own. Gecko settings live in
   [`CouchtabApp.kt`](app/src/main/java/org/couchtab/CouchtabApp.kt), with notes on what was
   measured on a TCL TV (Gecko's GPU process and full 60 fps are kept for smooth video).
 - **Video.** Fullscreen video, DRM (Widevine) playback, remote media keys (play/pause,
